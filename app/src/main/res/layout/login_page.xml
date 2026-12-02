@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <RelativeLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
     android:id="@+id/content_view"
     android:layout_width="match_parent"
     android:layout_height="match_parent">
@@ -8,7 +9,8 @@
     <com.kota.telnetUI.TelnetView
         android:id="@+id/Login_TelnetView"
         android:layout_width="match_parent"
-        android:layout_height="wrap_content" />
+        android:layout_height="wrap_content"
+        android:layout_alignParentTop="true" />
 
     <!-- 底部登入按鈕工具列 (含頂部 1dp 橫線) -->
     <LinearLayout
@@ -33,54 +35,69 @@
         </LinearLayout>
     </LinearLayout>
 
-    <!-- 輸入區塊置於工具列容器上方 -->
-    <LinearLayout
+    <!-- 輸入區塊置於工具列容器上方，外包 ScrollView 避免大字體或軟鍵盤彈出時裁切 -->
+    <ScrollView
+        android:id="@+id/Login_InputScrollView"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_above="@+id/toolbar_container"
+        android:background="?attr/bahamut_pageBackground"
+        android:fillViewport="false">
+
+        <LinearLayout
             android:id="@+id/Login_InputBlock"
             style="@style/TouchBlock"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_above="@+id/toolbar_container"
-            android:background="?attr/bahamut_pageBackground"
             android:orientation="vertical"
             android:paddingLeft="0px"
             android:paddingRight="0px">
 
-            <RelativeLayout
+            <LinearLayout
                 android:id="@+id/BlockWebSignIn"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:minHeight="48dp"
-                android:layout_gravity="center"
+                android:layout_gravity="center_horizontal"
                 android:gravity="center_vertical"
+                android:orientation="horizontal"
+                android:paddingStart="6dp"
+                android:paddingEnd="6dp"
                 android:visibility="gone">
 
                 <CheckBox
                     android:id="@+id/LoginWebSignInCheckBox"
-                    style="@style/CheckboxBahamut"
-                    android:layout_centerVertical="true" />
+                    style="@style/CheckboxBahamut" />
 
-                <com.kota.telnetUI.textView.TelnetTextViewLarge
+                <androidx.appcompat.widget.AppCompatTextView
                     android:id="@+id/LoginWebSignInLabel"
                     style="@style/SystemSettingsCheckboxText"
-                    android:layout_toEndOf="@+id/LoginWebSignInCheckBox"
-                    android:layout_centerVertical="true"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:maxLines="1"
+                    android:singleLine="true"
+                    app:autoSizeTextType="uniform"
+                    app:autoSizeMinTextSize="14sp"
+                    app:autoSizeMaxTextSize="24sp"
+                    app:autoSizeStepGranularity="1sp"
                     android:text="@string/login_web_sign_in" />
 
                 <com.kota.telnetUI.textView.TelnetTextViewNormal
                     android:id="@+id/LoginWebSignInSettings"
                     style="@style/SystemSettingsCheckboxText"
-                    android:layout_toEndOf="@+id/LoginWebSignInLabel"
-                    android:layout_centerVertical="true"
                     android:layout_marginStart="8dp"
+                    android:maxLines="1"
+                    android:singleLine="true"
                     android:text="@string/login_web_settings_btn"
                     android:textColor="?attr/bahamut_linkColor" />
-            </RelativeLayout>
+            </LinearLayout>
 
             <LinearLayout
                 style="@style/TouchBlock"
                 android:layout_width="match_parent"
-                android:layout_height="54dp"
-                android:layout_weight="1"
+                android:layout_height="wrap_content"
+                android:minHeight="54dp"
                 android:gravity="center_vertical">
 
                 <com.kota.telnetUI.textView.TelnetTextViewUltraLarge
@@ -94,20 +111,27 @@
                 <com.kota.Bahamut.pages.model.PostEditText
                     android:id="@+id/Login_UsernameEdit"
                     style="@style/PostEditTextStyle"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
                     android:autofillHints="username"
                     android:digits="@string/account_digits"
                     android:hint="@string/Username_hint"
+                    android:imeOptions="actionNext"
                     android:inputType="text"
                     android:labelFor="@id/Login_UsernameLabel"
+                    android:maxLines="1"
                     android:maxLength="12"
+                    android:scrollHorizontally="true"
+                    android:singleLine="true"
                     android:textSize="28sp" />
             </LinearLayout>
 
             <LinearLayout
                 style="@style/TouchBlock"
                 android:layout_width="match_parent"
-                android:layout_height="54dp"
-                android:layout_weight="1"
+                android:layout_height="wrap_content"
+                android:minHeight="54dp"
                 android:gravity="center_vertical">
 
                 <com.kota.telnetUI.textView.TelnetTextViewUltraLarge
@@ -121,33 +145,43 @@
                 <com.kota.Bahamut.pages.model.PostEditText
                     android:id="@+id/Login_passwordEdit"
                     style="@style/PostEditTextStyle"
-                    android:maxLength="8"
-                    android:hint="@string/password_hint"
-                    android:labelFor="@id/Login_passwordLabel"
-                    android:inputType="textPassword"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
                     android:autofillHints="password"
-                    android:textSize="28sp"/>
+                    android:hint="@string/password_hint"
+                    android:imeOptions="actionDone"
+                    android:inputType="textPassword"
+                    android:labelFor="@id/Login_passwordLabel"
+                    android:maxLines="1"
+                    android:maxLength="8"
+                    android:scrollHorizontally="true"
+                    android:singleLine="true"
+                    android:textSize="28sp" />
             </LinearLayout>
 
-            <RelativeLayout
+            <LinearLayout
                 android:id="@+id/blockRememberLabel"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:minHeight="48dp"
-                android:layout_gravity="center"
-                android:gravity="center_vertical">
+                android:layout_gravity="center_horizontal"
+                android:gravity="center_vertical"
+                android:orientation="horizontal"
+                android:paddingStart="6dp"
+                android:paddingEnd="6dp">
 
                 <CheckBox
                     android:id="@+id/Login_loginRememberCheckBox"
-                    style="@style/CheckboxBahamut"
-                    android:layout_centerVertical="true" />
+                    style="@style/CheckboxBahamut" />
 
                 <com.kota.telnetUI.textView.TelnetTextViewLarge
                     android:id="@+id/loginRememberLabel"
                     style="@style/SystemSettingsCheckboxText"
-                    android:layout_toEndOf="@+id/Login_loginRememberCheckBox"
-                    android:layout_centerVertical="true"
+                    android:maxLines="1"
+                    android:singleLine="true"
                     android:text="@string/save_data" />
-            </RelativeLayout>
+            </LinearLayout>
         </LinearLayout>
+    </ScrollView>
 </RelativeLayout>

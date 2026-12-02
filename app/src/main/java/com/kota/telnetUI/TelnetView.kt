@@ -285,9 +285,13 @@ class TelnetView : View {
     var frame: TelnetFrame
         get() = telnetFrame!!
         set(aTelnetFrame) {
+            val oldRowSize = telnetFrame?.rowSize ?: -1
             telnetFrame = aTelnetFrame
             telnetFrame!!.reloadSpace()
             cleanBitmap()
+            if (oldRowSize != aTelnetFrame.rowSize || measuredWidth == 0 || measuredHeight == 0) {
+                requestLayout()
+            }
             invalidate()
         }
 

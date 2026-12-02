@@ -4,7 +4,6 @@ import android.util.Log
 import android.view.View
 import android.widget.CheckBox
 import android.widget.EditText
-import android.widget.RelativeLayout
 import com.kota.Bahamut.BahamutPage
 import com.kota.Bahamut.R
 import com.kota.Bahamut.dataModels.UrlDatabase
@@ -104,7 +103,7 @@ class LoginPage : TelnetPage() {
         loadLogonUser()
 
         // VIP 區塊顯示狀態
-        val blockWebSignIn = findViewById(R.id.BlockWebSignIn) as? RelativeLayout
+        val blockWebSignIn = findViewById(R.id.BlockWebSignIn)
         if (UserSettings.propertiesVIP) {
             blockWebSignIn?.visibility = View.VISIBLE
         } else if (UserSettings.propertiesUsername.isNotEmpty()) {

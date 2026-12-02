@@ -286,8 +286,18 @@ class BahamutController : ASNavigationController(), TelnetClientListener {
                 (context.getSystemService(WINDOW_SERVICE) as? android.view.WindowManager)?.defaultDisplay
             } ?: return false
 
+            val currentMode = display.mode
             val supportedModes = display.supportedModes ?: return false
-            return supportedModes.any { it.refreshRate > 60.5f }
+            val sameResModes = if (currentMode != null) {
+                supportedModes.filter {
+                    it.physicalWidth == currentMode.physicalWidth &&
+                            it.physicalHeight == currentMode.physicalHeight
+                }
+            } else {
+                supportedModes.toList()
+            }
+            return sameResModes.any { it.refreshRate > 60.5f } ||
+                    supportedModes.any { it.refreshRate > 60.5f }
         }
 
         @JvmStatic
@@ -317,107 +327,77 @@ class BahamutController : ASNavigationController(), TelnetClientListener {
             val currentMode = currentDisplay.mode ?: return
             val supportedModes = currentDisplay.supportedModes ?: return
 
+            // 嚴格限制僅在「當前硬體解析度」下挑選 Mode，絕不跨解析度切換
+            // （避免在 S23 Ultra 等 QHD+ 面板設定為 FHD+/HD+ 時誤切至 1440x3088 導致視窗跑版）
+            val sameResModes = supportedModes.filter {
+                it.physicalWidth == currentMode.physicalWidth &&
+                        it.physicalHeight == currentMode.physicalHeight
+            }
+
             val targetMode: android.view.Display.Mode?
+            val targetRefreshRate: Float
 
             if (UserSettings.propertiesHighRefreshRate) {
-                // 【開啟高幀率】
-                // 策略 1：優先在「當前解析度」下尋找最高刷新率的 Mode
-                var highMode = supportedModes
-                    .filter { it.physicalWidth == currentMode.physicalWidth && it.physicalHeight == currentMode.physicalHeight }
-                    .maxByOrNull { it.refreshRate }
-
-                // 策略 2：若當前解析度無更高刷新率，選取刷新率最高中解析度最大的 Mode（避免選到小解析度 720p 等）
-                if (highMode == null || highMode.refreshRate <= currentMode.refreshRate) {
-                    highMode = supportedModes.maxWithOrNull(
-                        compareBy<android.view.Display.Mode> { it.refreshRate }
-                            .thenBy { it.physicalWidth * it.physicalHeight }
-                    )
-                }
-                targetMode = highMode
+                // 【開啟高幀率】僅在當前解析度尋找最高刷新率
+                targetMode = sameResModes.maxByOrNull { it.refreshRate }
+                targetRefreshRate = targetMode?.refreshRate
+                    ?: supportedModes.maxOfOrNull { it.refreshRate }
+                    ?: currentMode.refreshRate
             } else {
-                // 【關閉高幀率 - 明確指定 60Hz Mode 避免卡在 40Hz 等動態降頻模式】
-                // 階層 1：優先在當前解析度下找接近 60Hz (58Hz~62Hz) 的 Mode
-                var normMode = supportedModes
-                    .filter {
-                        it.physicalWidth == currentMode.physicalWidth &&
-                                it.physicalHeight == currentMode.physicalHeight &&
-                                it.refreshRate in 58.0f..62.0f
-                    }
+                // 【關閉高幀率】僅在當前解析度尋找接近 60Hz (58Hz~62Hz) 或 <= 62Hz 的最高 Mode
+                targetMode = sameResModes
+                    .filter { it.refreshRate in 58.0f..62.0f }
                     .minByOrNull { kotlin.math.abs(it.refreshRate - 60.0f) }
-
-                // 階層 2：找任意解析度下最接近 60Hz 且解析度最大的 Mode
-                if (normMode == null) {
-                    normMode = supportedModes
-                        .filter { it.refreshRate in 58.0f..62.0f }
-                        .maxWithOrNull(
-                            compareBy<android.view.Display.Mode> { -kotlin.math.abs(it.refreshRate - 60.0f) }
-                                .thenBy { it.physicalWidth * it.physicalHeight }
-                        )
-                }
-
-                // 階層 3：若無標準 60Hz，優先在當前解析度尋找 <= 62Hz 中最高的 Mode (例如 50Hz, 48Hz)
-                if (normMode == null) {
-                    normMode = supportedModes
-                        .filter {
-                            it.physicalWidth == currentMode.physicalWidth &&
-                                    it.physicalHeight == currentMode.physicalHeight &&
-                                    it.refreshRate <= 62.0f
-                        }
-                        .maxByOrNull { it.refreshRate }
-                }
-
-                // 階層 4：若仍無，全域尋找 <= 62Hz 的最大模式，若連 <= 62Hz 都沒有，則挑選全域最低刷新率模式
-                if (normMode == null) {
-                    normMode = supportedModes
+                    ?: sameResModes
                         .filter { it.refreshRate <= 62.0f }
-                        .maxWithOrNull(
-                            compareBy<android.view.Display.Mode> { it.refreshRate }
-                                .thenBy { it.physicalWidth * it.physicalHeight }
-                        )
-                        ?: supportedModes.minWithOrNull(
-                            compareBy<android.view.Display.Mode> { it.refreshRate }
-                                .thenByDescending { it.physicalWidth * it.physicalHeight }
-                        )
-                }
-
-                targetMode = normMode
+                        .maxByOrNull { it.refreshRate }
+                targetRefreshRate = targetMode?.refreshRate ?: 60.0f
             }
 
-            if (targetMode != null) {
-                val lp = window.attributes
-                lp.preferredDisplayModeId = targetMode.modeId
-                lp.preferredRefreshRate = targetMode.refreshRate
-
-                // 針對 Android 12 (API 31+) 廠商專屬 DisplayManager 補充 preferredMinFrameRate / preferredMaxFrameRate
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                    try {
-                        lp.javaClass.getField("preferredMinFrameRate").setFloat(lp, targetMode.refreshRate)
-                        lp.javaClass.getField("preferredMaxFrameRate").setFloat(lp, targetMode.refreshRate)
-                    } catch (_: Throwable) {}
-                }
-
-                window.attributes = lp
-
-                // 針對 Android 11 (API 30+) 設定 Root SurfaceFrameRate
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-                    try {
-                        val rootSc = window.decorView.rootSurfaceControl
-                        if (rootSc != null) {
-                            val method = rootSc.javaClass.getMethod(
-                                "setFrameRate",
-                                Float::class.javaPrimitiveType,
-                                Int::class.javaPrimitiveType
-                            )
-                            method.invoke(rootSc, targetMode.refreshRate, 0)
-                        }
-                    } catch (_: Throwable) {}
-                }
-            } else if (!UserSettings.propertiesHighRefreshRate) {
-                val lp = window.attributes
-                lp.preferredDisplayModeId = 0
-                lp.preferredRefreshRate = 0f
-                window.attributes = lp
+            // 檢查系統邏輯顯示解析度與視窗最大邊界是否與硬體 Mode 解析度完全一致
+            // 若處於 One UI 解析度縮放 (如 FHD+ 於 QHD+ 面板)、Game Booster 個別應用縮放或多視窗模式，絕不可指定非 0 的 modeId
+            val realMetrics = android.util.DisplayMetrics()
+            currentDisplay.getRealMetrics(realMetrics)
+            val logicalMin = minOf(realMetrics.widthPixels, realMetrics.heightPixels)
+            val logicalMax = maxOf(realMetrics.widthPixels, realMetrics.heightPixels)
+            val physicalMin = minOf(currentMode.physicalWidth, currentMode.physicalHeight)
+            val physicalMax = maxOf(currentMode.physicalWidth, currentMode.physicalHeight)
+            val windowBoundsMatched = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                val maxBounds = activity.windowManager.maximumWindowMetrics.bounds
+                val winMin = minOf(maxBounds.width(), maxBounds.height())
+                val winMax = maxOf(maxBounds.width(), maxBounds.height())
+                winMin == physicalMin && winMax == physicalMax
+            } else {
+                true
             }
+            val isLogicalResolutionMatched = !activity.isInMultiWindowMode &&
+                    logicalMin == physicalMin &&
+                    logicalMax == physicalMax &&
+                    windowBoundsMatched
+
+            val lp = window.attributes
+            lp.preferredDisplayModeId = if (isLogicalResolutionMatched && targetMode != null) {
+                targetMode.modeId
+            } else {
+                0
+            }
+            lp.preferredRefreshRate = targetRefreshRate
+
+            // 針對 Android 12+ (API 31+) 廠商專屬 DisplayManager 補充 preferredMinFrameRate / preferredMaxFrameRate
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                try {
+                    lp.javaClass.getField("preferredMinFrameRate").setFloat(lp, targetRefreshRate)
+                    lp.javaClass.getField("preferredMaxFrameRate").setFloat(lp, targetRefreshRate)
+                } catch (_: Throwable) {}
+            }
+
+            // 針對 Android 15+ (API 35+，含 Android 17 / One UI 9.0) 使用官方 FrameRate API 控制幀率而不影響解析度
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.VANILLA_ICE_CREAM) {
+                lp.setFrameRatePowerSavingsBalanced(!UserSettings.propertiesHighRefreshRate)
+                window.decorView.requestedFrameRate = targetRefreshRate
+            }
+
+            window.attributes = lp
         }
     }
 }

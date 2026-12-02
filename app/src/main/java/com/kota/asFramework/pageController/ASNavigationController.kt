@@ -473,6 +473,7 @@ open class ASNavigationController : Activity() {
     }
 
     fun onSizeChanged(newWidth: Int, newHeight: Int, oldWidth: Int, oldHeight: Int) {
+        initializeDisplayMetrics()
         val page = this.topController
         page?.onSizeChanged(newWidth, newHeight, oldWidth, oldHeight)
     }
