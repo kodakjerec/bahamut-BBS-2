@@ -32,7 +32,7 @@
     <!-- 工具列深色模式按鈕配色 (調暗並避免按壓過亮) -->
     <color name="toolbar_background_color_normal">#FF002020</color>
     <color name="toolbar_background_color_pressed">#FF004848</color>
-    <color name="toolbar_background_color_focused">#FF004848</color>
+    <color name="toolbar_background_color_focused">@color/toolbar_background_color_normal</color>
     <color name="toolbar_background_color_disabled">#FF001414</color>
 
     <!-- 標籤頁深色模式顏色 -->
@@ -57,6 +57,6 @@
     <!-- 對話框項目深色模式配色 -->
     <color name="dialog_item_background_normal">#FF300000</color>
     <color name="dialog_item_background_pressed">#FF4A1A1A</color>
-    <color name="dialog_item_background_focused">#FF3D1414</color>
+    <color name="dialog_item_background_focused">@color/dialog_item_background_normal</color>
     <color name="dialog_item_background_disabled">#FF100000</color>
 </resources>

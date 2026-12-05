@@ -127,6 +127,25 @@ class LoginPage : TelnetPage() {
         return true
     }
 
+    override fun getPcShortcutHelpTitle(): String = "鍵盤操作說明 - 勇者登入"
+
+    override fun getPcShortcutHelp(): List<Pair<String, String>> = listOf(
+        "Enter" to "登入",
+        "Esc" to "斷線返回"
+    )
+
+    /** PC 鍵盤: Enter 登入 */
+    override fun onPcKeyDown(keyCode: Int, event: android.view.KeyEvent): Boolean {
+        return when (keyCode) {
+            android.view.KeyEvent.KEYCODE_ENTER,
+            android.view.KeyEvent.KEYCODE_NUMPAD_ENTER -> {
+                loginListener.onClick(findViewById(R.id.Login_loginButton))
+                true
+            }
+            else -> false
+        }
+    }
+
     override fun onPageDidDisappear() {
         clear()
     }

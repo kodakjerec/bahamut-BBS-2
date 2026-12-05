@@ -86,4 +86,77 @@ class DialogSearchArticle : ASDialog(), View.OnClickListener {
         if (searchOptions[2] == "y") markRadio.check(R.id.Bahamut_Dialog_Search_mark_YES)
         gyField.setText(searchOptions[3])
     }
+
+    private var initialFocusAuthor: Boolean = false
+
+    /** PC 模式：開啟時預設聚焦在作者欄 */
+    fun focusAuthorOnShow() {
+        initialFocusAuthor = true
+    }
+
+    override fun show() {
+        super.show()
+        if (com.kota.Bahamut.PcModeDetector.isPcMode) {
+            if (initialFocusAuthor) {
+                authorLabel.requestFocus()
+            } else {
+                keywordLabel.requestFocus()
+            }
+        }
+    }
+
+    /** PC 模式：Alt+K/A/M/G 切換欄位、Alt+1 取消、Alt+2 搜尋、Enter 直接送出、Esc 取消 */
+    override fun dispatchKeyEvent(event: android.view.KeyEvent): Boolean {
+        if (com.kota.Bahamut.PcModeDetector.isPcMode &&
+            event.action == android.view.KeyEvent.ACTION_DOWN &&
+            event.repeatCount == 0 &&
+            !event.isCtrlPressed && !event.isMetaPressed
+        ) {
+            if (event.isAltPressed && !event.isShiftPressed) {
+                when (event.keyCode) {
+                    android.view.KeyEvent.KEYCODE_K -> {
+                        keywordLabel.requestFocus()
+                        keywordLabel.setSelection(keywordLabel.text?.length ?: 0)
+                        return true
+                    }
+                    android.view.KeyEvent.KEYCODE_A -> {
+                        authorLabel.requestFocus()
+                        authorLabel.setSelection(authorLabel.text?.length ?: 0)
+                        return true
+                    }
+                    android.view.KeyEvent.KEYCODE_M -> {
+                        val nextId = if (markRadio.checkedRadioButtonId == R.id.Bahamut_Dialog_Search_mark_YES) {
+                            R.id.Bahamut_Dialog_Search_mark_NO
+                        } else {
+                            R.id.Bahamut_Dialog_Search_mark_YES
+                        }
+                        markRadio.check(nextId)
+                        findViewById<View>(nextId)?.let {
+                            com.kota.asFramework.pageController.ASNavigationController.requestPcFocus(it)
+                        }
+                        return true
+                    }
+                    android.view.KeyEvent.KEYCODE_G -> {
+                        gyField.requestFocus()
+                        gyField.setSelection(gyField.text?.length ?: 0)
+                        return true
+                    }
+                }
+            }
+            if (!event.isAltPressed && !event.isShiftPressed) {
+                when (event.keyCode) {
+                    android.view.KeyEvent.KEYCODE_ENTER,
+                    android.view.KeyEvent.KEYCODE_NUMPAD_ENTER -> {
+                        onClick(searchButton)
+                        return true
+                    }
+                    android.view.KeyEvent.KEYCODE_ESCAPE -> {
+                        onClick(cancelButton)
+                        return true
+                    }
+                }
+            }
+        }
+        return super.dispatchKeyEvent(event)
+    }
 }

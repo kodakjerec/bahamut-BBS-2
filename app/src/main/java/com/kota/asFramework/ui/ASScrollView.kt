@@ -118,6 +118,17 @@ class ASScrollView : LinearLayout, GestureDetector.OnGestureListener, OnScaleGes
         if (isNotEmpty()) this.contentView = getChildAt(0)
     }
 
+    /** 依邊界限制捲動內容（供 PC 鍵盤翻頁捲動使用） */
+    fun scrollByClamped(dx: Int, dy: Int) {
+        if (this.contentView == null) reload()
+        val cv = this.contentView ?: return
+        val maxX = (cv.width - width).coerceAtLeast(0)
+        val maxY = (cv.height - height).coerceAtLeast(0)
+        val targetX = (scrollX + dx).coerceIn(0, maxX)
+        val targetY = (scrollY + dy).coerceIn(0, maxY)
+        scrollTo(targetX, targetY)
+    }
+
     /**
      * 設定內容視圖尺寸邊界
      *

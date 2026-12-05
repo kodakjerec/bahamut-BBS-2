@@ -12,6 +12,8 @@ import com.kota.Bahamut.R
 import com.kota.Bahamut.command.BahamutCommandDeleteFavoriteBoard
 import com.kota.Bahamut.dialogs.DialogSearchBoard
 import com.kota.Bahamut.dialogs.DialogSearchBoardListener
+import com.kota.Bahamut.dialogs.DialogSelectArticle
+import com.kota.Bahamut.dialogs.DialogSelectArticleListener
 import androidx.recyclerview.widget.RecyclerView
 import com.kota.Bahamut.listPage.TelnetListPage2
 import com.kota.Bahamut.listPage.TelnetListPageBlock
@@ -38,7 +40,7 @@ import com.kota.telnet.logic.SearchBoardHandler
 import com.kota.telnet.reference.TelnetKeyboard
 import com.kota.telnetUI.TelnetHeaderItemView
 
-class ClassPage : TelnetListPage2(), View.OnClickListener, DialogSearchBoardListener {
+class ClassPage : TelnetListPage2(), View.OnClickListener, DialogSearchBoardListener, DialogSelectArticleListener {
     lateinit var mainLayout: RelativeLayout
     private var title: String? = ""
     var isReorderMode: Boolean = false
@@ -145,6 +147,136 @@ class ClassPage : TelnetListPage2(), View.OnClickListener, DialogSearchBoardList
         navigationController.popViewController()
         TelnetClient.myInstance!!.sendKeyboardInputToServer(TelnetKeyboard.LEFT_ARROW, 1)
         return true
+    }
+
+    /** PC 模式：依輸入編號跳至該看板項目 */
+    override fun onSelectDialogDismissWIthIndex(str: String) {
+        val number = str.toIntOrNull() ?: return
+        if (number >= 1 && count > 0) {
+            jumpToPcIndex(number - 1)
+        }
+    }
+
+    override fun getPcShortcutHelpTitle(): String =
+        if (listName == "Favorite") "鍵盤操作說明 - 我的最愛" else "鍵盤操作說明 - 看板列表"
+
+    override fun getPcShortcutHelp(): List<Pair<String, String>> = buildList {
+        add("r / → / Enter" to "進入看板或群組")
+        add("q / ← / Esc" to "返回上層選單")
+        add("p / ↑" to "上一個看板")
+        add("n / ↓" to "下一個看板")
+        add("P / Ctrl+B / PgUp" to "上一頁看板")
+        add("N / Ctrl+F / PgDn" to "下一頁看板")
+        add("End / $" to "最後一個看板")
+        add("1~9" to "輸入編號跳至該項目")
+        add("s / /" to "選取／搜尋看板")
+        if (listName == "Favorite") {
+            add("d" to "把看板移出我的最愛")
+        }
+    }
+
+    /** PC 鍵盤：BBS 看板選單熱鍵對應 */
+    override fun onPcKeyDown(keyCode: Int, event: android.view.KeyEvent): Boolean {
+        if (event.isAltPressed || event.isMetaPressed) {
+            return super.onPcKeyDown(keyCode, event)
+        }
+
+        // Ctrl 組合鍵：^B 上一頁看板、^F 下一頁看板
+        if (event.isCtrlPressed) {
+            return when (keyCode) {
+                android.view.KeyEvent.KEYCODE_B -> movePcFocusPage(-1)
+                android.view.KeyEvent.KEYCODE_F -> movePcFocusPage(1)
+                else -> false
+            }
+        }
+
+        // Shift 組合鍵：P 上一頁、N 下一頁、$ (Shift+4) 最後一個看板
+        if (event.isShiftPressed) {
+            return when (keyCode) {
+                android.view.KeyEvent.KEYCODE_P -> movePcFocusPage(-1)
+                android.view.KeyEvent.KEYCODE_N -> movePcFocusPage(1)
+                android.view.KeyEvent.KEYCODE_4 -> {
+                    if (count > 0) {
+                        setPcFocusTarget(count - 1)
+                        moveToLastPosition()
+                        true
+                    } else false
+                }
+                else -> false
+            }
+        }
+
+        // 數字鍵 1~9：跳至該項目（開啟編號輸入框並預填第一位數字）
+        val digit: String? = when (keyCode) {
+            android.view.KeyEvent.KEYCODE_1, android.view.KeyEvent.KEYCODE_NUMPAD_1 -> "1"
+            android.view.KeyEvent.KEYCODE_2, android.view.KeyEvent.KEYCODE_NUMPAD_2 -> "2"
+            android.view.KeyEvent.KEYCODE_3, android.view.KeyEvent.KEYCODE_NUMPAD_3 -> "3"
+            android.view.KeyEvent.KEYCODE_4, android.view.KeyEvent.KEYCODE_NUMPAD_4 -> "4"
+            android.view.KeyEvent.KEYCODE_5, android.view.KeyEvent.KEYCODE_NUMPAD_5 -> "5"
+            android.view.KeyEvent.KEYCODE_6, android.view.KeyEvent.KEYCODE_NUMPAD_6 -> "6"
+            android.view.KeyEvent.KEYCODE_7, android.view.KeyEvent.KEYCODE_NUMPAD_7 -> "7"
+            android.view.KeyEvent.KEYCODE_8, android.view.KeyEvent.KEYCODE_NUMPAD_8 -> "8"
+            android.view.KeyEvent.KEYCODE_9, android.view.KeyEvent.KEYCODE_NUMPAD_9 -> "9"
+            else -> null
+        }
+        if (digit != null) {
+            val dialog = DialogSelectArticle()
+            dialog.setListener(this)
+            dialog.setInitialInput(digit)
+            dialog.show()
+            return true
+        }
+
+        return when (keyCode) {
+            // (r)(→)(Rtn) 進入看板/群組
+            android.view.KeyEvent.KEYCODE_R,
+            android.view.KeyEvent.KEYCODE_DPAD_RIGHT,
+            android.view.KeyEvent.KEYCODE_ENTER,
+            android.view.KeyEvent.KEYCODE_NUMPAD_ENTER,
+            android.view.KeyEvent.KEYCODE_DPAD_CENTER -> activatePcFocusItem()
+
+            // (q)(←)(Esc) 返回上層選單
+            android.view.KeyEvent.KEYCODE_Q,
+            android.view.KeyEvent.KEYCODE_DPAD_LEFT,
+            android.view.KeyEvent.KEYCODE_ESCAPE -> onBackPressed()
+
+            // (p)(↑) 上一個看板
+            android.view.KeyEvent.KEYCODE_P,
+            android.view.KeyEvent.KEYCODE_DPAD_UP -> movePcFocusBy(-1)
+
+            // (n)(↓) 下一個看板
+            android.view.KeyEvent.KEYCODE_N,
+            android.view.KeyEvent.KEYCODE_DPAD_DOWN -> movePcFocusBy(1)
+
+            // (PgUp) 上一頁看板、(PgDn) 下一頁看板
+            android.view.KeyEvent.KEYCODE_PAGE_UP -> movePcFocusPage(-1)
+            android.view.KeyEvent.KEYCODE_PAGE_DOWN -> movePcFocusPage(1)
+
+            // (End) 最後一個看板
+            android.view.KeyEvent.KEYCODE_MOVE_END -> {
+                if (count > 0) {
+                    setPcFocusTarget(count - 1)
+                    moveToLastPosition()
+                    true
+                } else false
+            }
+
+            // (s)(/) 選取看板 / 搜尋看板
+            android.view.KeyEvent.KEYCODE_S,
+            android.view.KeyEvent.KEYCODE_SLASH -> onSearchButtonClicked()
+
+            // (d) 把看板移出我的最愛（僅限定「我的最愛」畫面有效）
+            android.view.KeyEvent.KEYCODE_D -> {
+                if (listName == "Favorite" && pcFocusPosition in 0 until count) {
+                    onDeleteFavoriteBoardClicked(pcFocusPosition)
+                    true
+                } else {
+                    false
+                }
+            }
+
+            else -> super.onPcKeyDown(keyCode, event)
+        }
     }
 
     /**

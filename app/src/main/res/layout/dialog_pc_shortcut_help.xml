@@ -1,0 +1,63 @@
+<?xml version="1.0" encoding="utf-8"?>
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:background="?attr/bahamut_dialogBorderColor"
+    android:padding="3dp">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:background="?attr/bahamut_pageBackground"
+        android:orientation="vertical"
+        android:padding="1dp">
+
+        <com.kota.telnetUI.textView.TelnetTextViewLarge
+            android:id="@+id/pc_help_title"
+            style="@style/TextViewLarge"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:background="?attr/bahamut_dialogTitleBackground"
+            android:padding="8dp"
+            android:textColor="?attr/bahamut_dialogTitleTextColor" />
+
+        <View style="@style/HorizontalDivider" />
+
+        <ScrollView
+            android:id="@+id/pc_help_scroll"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:padding="10dp">
+
+            <LinearLayout
+                android:id="@+id/pc_help_list"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical" />
+        </ScrollView>
+
+        <View style="@style/HorizontalDivider" />
+
+        <com.kota.telnetUI.textView.TelnetTextViewSmall
+            android:id="@+id/pc_help_footer"
+            style="@style/TextViewSmall"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:gravity="center"
+            android:padding="6dp"
+            android:text="按 F1 / Esc / Enter 關閉"
+            android:textColor="?attr/bahamut_defaultTextColor" />
+
+        <View style="@style/ToolbarDivider.Horizontal" />
+
+        <LinearLayout
+            android:id="@+id/toolbar"
+            style="@style/toolbar">
+
+            <Button
+                android:id="@+id/pc_help_close_button"
+                style="@style/DialogToolbarItem"
+                android:text="關閉" />
+        </LinearLayout>
+    </LinearLayout>
+</FrameLayout>

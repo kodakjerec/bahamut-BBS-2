@@ -111,6 +111,57 @@ class DialogSelectArticle : ASDialog(), View.OnClickListener {
         this.dialogSelectArticleListener = listener
     }
 
+    /** 預填初始數字（供 PC 鍵盤直接按數字鍵開啟時使用） */
+    fun setInitialInput(digits: String) {
+        this.contentString = digits.take(5)
+        this.content.text = this.contentString
+    }
+
+    /** PC 模式：支援實體鍵盤直接輸入數字、Backspace、Enter 確認、Esc 取消 */
+    override fun dispatchKeyEvent(event: android.view.KeyEvent): Boolean {
+        if (com.kota.Bahamut.PcModeDetector.isPcMode &&
+            event.action == android.view.KeyEvent.ACTION_DOWN &&
+            !event.isCtrlPressed && !event.isAltPressed && !event.isMetaPressed
+        ) {
+            val digit: String? = when (event.keyCode) {
+                android.view.KeyEvent.KEYCODE_0, android.view.KeyEvent.KEYCODE_NUMPAD_0 -> if (!event.isShiftPressed) "0" else null
+                android.view.KeyEvent.KEYCODE_1, android.view.KeyEvent.KEYCODE_NUMPAD_1 -> if (!event.isShiftPressed) "1" else null
+                android.view.KeyEvent.KEYCODE_2, android.view.KeyEvent.KEYCODE_NUMPAD_2 -> if (!event.isShiftPressed) "2" else null
+                android.view.KeyEvent.KEYCODE_3, android.view.KeyEvent.KEYCODE_NUMPAD_3 -> if (!event.isShiftPressed) "3" else null
+                android.view.KeyEvent.KEYCODE_4, android.view.KeyEvent.KEYCODE_NUMPAD_4 -> if (!event.isShiftPressed) "4" else null
+                android.view.KeyEvent.KEYCODE_5, android.view.KeyEvent.KEYCODE_NUMPAD_5 -> if (!event.isShiftPressed) "5" else null
+                android.view.KeyEvent.KEYCODE_6, android.view.KeyEvent.KEYCODE_NUMPAD_6 -> if (!event.isShiftPressed) "6" else null
+                android.view.KeyEvent.KEYCODE_7, android.view.KeyEvent.KEYCODE_NUMPAD_7 -> if (!event.isShiftPressed) "7" else null
+                android.view.KeyEvent.KEYCODE_8, android.view.KeyEvent.KEYCODE_NUMPAD_8 -> if (!event.isShiftPressed) "8" else null
+                android.view.KeyEvent.KEYCODE_9, android.view.KeyEvent.KEYCODE_NUMPAD_9 -> if (!event.isShiftPressed) "9" else null
+                else -> null
+            }
+            if (digit != null) {
+                if (this.contentString.length < 5) {
+                    this.contentString += digit
+                    this.content.text = this.contentString
+                }
+                return true
+            }
+            when (event.keyCode) {
+                android.view.KeyEvent.KEYCODE_DEL -> {
+                    onClick(this.buttonBackSpaceP)
+                    return true
+                }
+                android.view.KeyEvent.KEYCODE_ENTER,
+                android.view.KeyEvent.KEYCODE_NUMPAD_ENTER -> {
+                    if (event.repeatCount == 0) onClick(this.searchButton)
+                    return true
+                }
+                android.view.KeyEvent.KEYCODE_ESCAPE -> {
+                    if (event.repeatCount == 0) dismiss()
+                    return true
+                }
+            }
+        }
+        return super.dispatchKeyEvent(event)
+    }
+
     public override fun show() {
         super.show()
     }

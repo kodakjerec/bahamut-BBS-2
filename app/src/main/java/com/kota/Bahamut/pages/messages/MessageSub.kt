@@ -35,6 +35,75 @@ class MessageSub: TelnetPage(), View.OnClickListener {
     override val pageLayout: Int
         get() = R.layout.message_sub
 
+    override fun getPcShortcutHelpTitle(): String = "鍵盤操作說明 - 訊息對話"
+
+    override fun getPcShortcutHelp(): List<Pair<String, String>> = listOf(
+        "Alt+C" to "跳至訊息輸入欄",
+        "Alt+1" to "符號",
+        "Alt+2" to "表情",
+        "Alt+3" to "短網址",
+        "Alt+4" to "縮圖",
+        "Alt+5 / Alt+0" to "送出訊息",
+        "Enter" to "於輸入欄直接送出訊息",
+        "Esc" to "返回訊息列表"
+    )
+
+    /** PC 鍵盤：Alt 組合鍵與 Enter 送出訊息 */
+    override fun onPcKeyDown(keyCode: Int, event: android.view.KeyEvent): Boolean {
+        if (event.isCtrlPressed || event.isMetaPressed) {
+            return super.onPcKeyDown(keyCode, event)
+        }
+        if (event.isAltPressed && !event.isShiftPressed) {
+            return when (keyCode) {
+                android.view.KeyEvent.KEYCODE_C -> {
+                    contentField.requestFocus()
+                    true
+                }
+                android.view.KeyEvent.KEYCODE_1,
+                android.view.KeyEvent.KEYCODE_NUMPAD_1 -> {
+                    mainLayout.findViewById<View>(R.id.Message_Sub_Cancel)?.performClick()
+                    true
+                }
+                android.view.KeyEvent.KEYCODE_2,
+                android.view.KeyEvent.KEYCODE_NUMPAD_2 -> {
+                    mainLayout.findViewById<View>(R.id.Message_Sub_Symbol)?.performClick()
+                    true
+                }
+                android.view.KeyEvent.KEYCODE_3,
+                android.view.KeyEvent.KEYCODE_NUMPAD_3 -> {
+                    mainLayout.findViewById<View>(R.id.Message_Sub_ShortenUrl)?.performClick()
+                    true
+                }
+                android.view.KeyEvent.KEYCODE_4,
+                android.view.KeyEvent.KEYCODE_NUMPAD_4 -> {
+                    mainLayout.findViewById<View>(R.id.Message_Sub_ShortenImage)?.performClick()
+                    true
+                }
+                android.view.KeyEvent.KEYCODE_5,
+                android.view.KeyEvent.KEYCODE_NUMPAD_5,
+                android.view.KeyEvent.KEYCODE_0,
+                android.view.KeyEvent.KEYCODE_NUMPAD_0 -> {
+                    mainLayout.findViewById<View>(R.id.Message_Sub_Post)?.performClick()
+                    true
+                }
+                else -> false
+            }
+        }
+        if (!event.isAltPressed && !event.isShiftPressed) {
+            when (keyCode) {
+                android.view.KeyEvent.KEYCODE_ENTER,
+                android.view.KeyEvent.KEYCODE_NUMPAD_ENTER -> {
+                    if (contentField.isFocused) {
+                        mainLayout.findViewById<View>(R.id.Message_Sub_Post)?.performClick()
+                        return true
+                    }
+                }
+                android.view.KeyEvent.KEYCODE_ESCAPE -> return onBackPressed()
+            }
+        }
+        return super.onPcKeyDown(keyCode, event)
+    }
+
     override fun onReceivedGestureRight(): Boolean {
         onBackPressed()
         ASToast.showShortToast("返回")

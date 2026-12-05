@@ -60,6 +60,81 @@ class SendMailPage : TelnetPage(), View.OnClickListener, OnFocusChangeListener,
     override val isPopupPage: Boolean
         get() = true
 
+    /** 取得目前畫面上可見的工具列按鈕清單 */
+    private fun visibleToolbarButtons(): List<View> {
+        val result = mutableListOf<View>()
+        val toolbar = findViewById(R.id.toolbar) as? android.view.ViewGroup ?: return result
+        for (i in 0 until toolbar.childCount) {
+            val child = toolbar.getChildAt(i)
+            if (child.id != View.NO_ID && child.visibility == View.VISIBLE) {
+                result.add(child)
+            }
+        }
+        return result
+    }
+
+    override fun getPcShortcutHelpTitle(): String = "鍵盤操作說明 - 撰寫／回覆信件"
+
+    override fun getPcShortcutHelp(): List<Pair<String, String>> = buildList {
+        add("Alt+H" to "跳至標題欄")
+        add("Alt+R" to "跳至收件人欄")
+        add("Alt+C" to "跳至內文欄")
+        visibleToolbarButtons().take(10).forEachIndexed { idx, btn ->
+            val keyNum = if (idx == 9) "0" else (idx + 1).toString()
+            val label = (btn as? TextView)?.text?.toString()?.trim().orEmpty().ifEmpty { "按鈕 $keyNum" }
+            add("Alt+$keyNum" to label)
+        }
+        add("Esc" to "取消／返回")
+    }
+
+    /** PC 鍵盤：Alt 組合鍵跳轉區塊與觸發底部工具列按鈕 */
+    override fun onPcKeyDown(keyCode: Int, event: android.view.KeyEvent): Boolean {
+        if (event.isCtrlPressed || event.isMetaPressed) {
+            return super.onPcKeyDown(keyCode, event)
+        }
+        if (event.isAltPressed && !event.isShiftPressed) {
+            val slotIndex = when (keyCode) {
+                android.view.KeyEvent.KEYCODE_1, android.view.KeyEvent.KEYCODE_NUMPAD_1 -> 0
+                android.view.KeyEvent.KEYCODE_2, android.view.KeyEvent.KEYCODE_NUMPAD_2 -> 1
+                android.view.KeyEvent.KEYCODE_3, android.view.KeyEvent.KEYCODE_NUMPAD_3 -> 2
+                android.view.KeyEvent.KEYCODE_4, android.view.KeyEvent.KEYCODE_NUMPAD_4 -> 3
+                android.view.KeyEvent.KEYCODE_5, android.view.KeyEvent.KEYCODE_NUMPAD_5 -> 4
+                android.view.KeyEvent.KEYCODE_6, android.view.KeyEvent.KEYCODE_NUMPAD_6 -> 5
+                android.view.KeyEvent.KEYCODE_7, android.view.KeyEvent.KEYCODE_NUMPAD_7 -> 6
+                android.view.KeyEvent.KEYCODE_8, android.view.KeyEvent.KEYCODE_NUMPAD_8 -> 7
+                android.view.KeyEvent.KEYCODE_9, android.view.KeyEvent.KEYCODE_NUMPAD_9 -> 8
+                android.view.KeyEvent.KEYCODE_0, android.view.KeyEvent.KEYCODE_NUMPAD_0 -> 9
+                else -> -1
+            }
+            if (slotIndex >= 0) {
+                val target = visibleToolbarButtons().getOrNull(slotIndex) ?: return false
+                target.performClick()
+                return true
+            }
+            return when (keyCode) {
+                android.view.KeyEvent.KEYCODE_H -> {
+                    titleField.requestFocus()
+                    titleField.setSelection(titleField.text?.length ?: 0)
+                    true
+                }
+                android.view.KeyEvent.KEYCODE_R -> {
+                    receiverField.requestFocus()
+                    receiverField.setSelection(receiverField.text?.length ?: 0)
+                    true
+                }
+                android.view.KeyEvent.KEYCODE_C -> {
+                    contentField.requestFocus()
+                    true
+                }
+                else -> false
+            }
+        }
+        if (!event.isAltPressed && !event.isShiftPressed && keyCode == android.view.KeyEvent.KEYCODE_ESCAPE) {
+            return onBackPressed()
+        }
+        return super.onPcKeyDown(keyCode, event)
+    }
+
     override fun onPageDidLoad() {
         initial()
         if (recover) {

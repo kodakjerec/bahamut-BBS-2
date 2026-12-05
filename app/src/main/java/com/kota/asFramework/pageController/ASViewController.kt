@@ -163,6 +163,29 @@ abstract class ASViewController {
         return true
     }
 
+    /**
+     * PC 模式實體鍵盤按鍵 (僅 ACTION_DOWN 且非長按重複)。
+     * 各頁面覆寫以定義自己的鍵盤對應。
+     *
+     * @return true 代表已處理，事件不再往下傳遞
+     */
+    open fun onPcKeyDown(keyCode: Int, event: android.view.KeyEvent): Boolean {
+        return false
+    }
+
+    /** PC 模式鍵盤說明小視窗的標題 */
+    open fun getPcShortcutHelpTitle(): String {
+        return "鍵盤操作說明"
+    }
+
+    /**
+     * PC 模式鍵盤說明項目清單，每筆為 Pair(按鍵, 功能說明)。
+     * 按下 F1 或 Alt+/ 時會自動於說明小視窗顯示。
+     */
+    open fun getPcShortcutHelp(): List<Pair<String, String>> {
+        return emptyList()
+    }
+
     open fun onSearchButtonClicked(): Boolean {
         return false
     }

@@ -24,10 +24,12 @@ import com.kota.Bahamut.BahamutPage
 import com.kota.Bahamut.BahamutStateHandler
 import com.kota.Bahamut.PageContainer
 import com.kota.Bahamut.R
+import com.kota.Bahamut.command.BahamutCommandDeleteArticle
 import com.kota.Bahamut.command.BahamutCommandEditArticle
 import com.kota.Bahamut.command.BahamutCommandFSendMail
 import com.kota.Bahamut.command.BahamutCommandGoodArticle
 import com.kota.Bahamut.command.BahamutCommandListArticle
+import com.kota.Bahamut.command.BahamutCommandMoveSameTitle
 import com.kota.Bahamut.command.BahamutCommandPostArticle
 import com.kota.Bahamut.command.BahamutCommandPushArticle
 import com.kota.Bahamut.command.BahamutCommandSearchArticle
@@ -304,9 +306,17 @@ open class BoardMainPage : TelnetListPage(),
     var drawerListener: DrawerListener = object : DrawerListener {
         override fun onDrawerSlide(drawerView: View, slideOffset: Float) {}
 
-        override fun onDrawerOpened(drawerView: View) {}
+        override fun onDrawerOpened(drawerView: View) {
+            if (com.kota.Bahamut.PcModeDetector.isPcMode) {
+                focusDrawerListOrButton()
+            }
+        }
 
-        override fun onDrawerClosed(drawerView: View) {}
+        override fun onDrawerClosed(drawerView: View) {
+            if (com.kota.Bahamut.PcModeDetector.isPcMode) {
+                schedulePcFocus()
+            }
+        }
 
         override fun onDrawerStateChanged(newState: Int) {
             isDrawerOpening = newState != DrawerLayout.STATE_IDLE
@@ -530,6 +540,8 @@ open class BoardMainPage : TelnetListPage(),
                             val findIndex = max(1, TempSettings.lastVisitArticleNumber - moveIndex / 2)
 
                             onSelectDialogDismissWIthIndex(findIndex.toString())
+                            // PC 模式：焦點放回上次瀏覽的文章 (該項目已置中)
+                            setPcFocusTarget(TempSettings.lastVisitArticleNumber - 1)
                         }
                     }.postDelayed(100L)
                 } else {
@@ -752,6 +764,354 @@ open class BoardMainPage : TelnetListPage(),
         return true
     }
 
+    /** 取得 PC 模式下目前焦點對應的文章 (若無有效焦點或已刪除則回傳 null) */
+    private fun focusedBoardItem(): Pair<Int, BoardPageItem>? {
+        val pos = pcFocusPosition
+        if (pos !in 0 until count) return null
+        val item = getItem(pos) as? BoardPageItem ?: return null
+        if (item.isDeleted) return null
+        return Pair(pos + 1, item)
+    }
+
+    /** PC 模式：側邊選單開啟時聚焦至書籤／紀錄清單 (若清單為空則聚焦搜尋按鈕) */
+    private fun focusDrawerListOrButton() {
+        val drawerLv = mainDrawerLayout?.findViewById<View>(R.id.bookmark_list_view) as? ASListView
+        if (drawerLv != null && drawerLv.visibility == View.VISIBLE && drawerLv.count > 0) {
+            drawerLv.pcFocusEnabled = true
+            val target = drawerLv.pcFocusPosition.takeIf { it in 0 until drawerLv.count } ?: 0
+            drawerLv.setPcFocus(target)
+            drawerLv.requestFocus()
+        } else {
+            val searchBtn = mainDrawerLayout?.findViewById<View>(R.id.search_article_button)
+            ASNavigationController.requestPcFocus(searchBtn)
+        }
+    }
+
+    /** PC 模式：在看板列表上由 [ / ] / = 移動至指定文章編號後，捲動置中、更新狀態並套用焦點邏輯 */
+    fun focusMovedArticle(articleNumber: Int) {
+        if (articleNumber <= 0) return
+        val targetIndex = (articleNumber - 1).coerceIn(0, (count - 1).coerceAtLeast(0))
+        if (this::class == BoardMainPage::class) {
+            TempSettings.lastVisitArticleNumber = articleNumber
+        }
+        val item = getItem(targetIndex) as? BoardPageItem
+        if (item != null) {
+            TempSettings.boardFollowTitle = item.title
+        }
+        setPcFocusTarget(targetIndex)
+        val lv = listView
+        if (lv != null && lv.height > 0) {
+            val itemHeight = lv.getChildAt(0)?.height ?: 0
+            setListViewSelectionFromTop(targetIndex, ((lv.height - itemHeight) / 2).coerceAtLeast(0))
+        } else {
+            setListViewSelection(targetIndex)
+        }
+        safeNotifyDataSetChanged()
+        schedulePcFocus()
+    }
+
+    override fun getPcShortcutHelpTitle(): String = "鍵盤操作說明 - 看板文章列表"
+
+    override fun getPcShortcutHelp(): List<Pair<String, String>> = listOf(
+        "p / ↑" to "上移一篇文章",
+        "n / ↓" to "下移一篇文章",
+        "P / PgUp" to "上移一頁",
+        "N / PgDn" to "下移一頁",
+        "r / → / Enter" to "閱讀此篇文章",
+        "q / ← / Esc" to "返回上層／關閉選單",
+        "Ctrl+P" to "發表文章",
+        "d" to "刪除文章",
+        "1~9" to "輸入編號跳至指定文章",
+        "End / $" to "跳到最後一篇文章",
+        "g" to "推薦此篇文章",
+        "Tab" to "進入精華區",
+        "E / T" to "重編文章／標題",
+        "F" to "將文章寄回信箱",
+        "[ / ]" to "移至同標題上一篇／下一篇",
+        "= / \\" to "移至同標題首篇文章",
+        "Ctrl+Q" to "查詢作者",
+        "S" to "主題串接",
+        "~" to "串接文章暨關鍵字搜尋",
+        "Alt+M" to "開啟／關閉右側選單",
+        "Alt+B" to "書籤管理",
+        "Alt+1 / Alt+2" to "右側選單：書籤／紀錄",
+        "Alt+3 / Alt+4" to "搜尋文章／選擇編號",
+        "Alt+5 / Alt+6" to "切換黑名單／編輯黑名單"
+    )
+
+    /** PC 鍵盤：BBS 看板操作與 App 右側選單熱鍵對應 */
+    override fun onPcKeyDown(keyCode: Int, event: android.view.KeyEvent): Boolean {
+        if (event.isMetaPressed) {
+            return super.onPcKeyDown(keyCode, event)
+        }
+
+        // Alt 組合鍵：App 專屬右側選單與工具功能
+        if (event.isAltPressed && !event.isCtrlPressed && !event.isShiftPressed) {
+            return when (keyCode) {
+                android.view.KeyEvent.KEYCODE_M -> {
+                    mMenuButtonListener.onClick(null)
+                    true
+                }
+                android.view.KeyEvent.KEYCODE_B -> {
+                    closeDrawer()
+                    onBookmarkButtonClicked()
+                    true
+                }
+                android.view.KeyEvent.KEYCODE_1,
+                android.view.KeyEvent.KEYCODE_NUMPAD_1 -> {
+                    if (mainDrawerLayout?.isDrawerOpen(drawerLocation) != true) {
+                        mainDrawerLayout?.openDrawer(drawerLocation)
+                    }
+                    buttonClickListener.onClick(showBookmarkButton)
+                    mainDrawerLayout?.post { focusDrawerListOrButton() }
+                    true
+                }
+                android.view.KeyEvent.KEYCODE_2,
+                android.view.KeyEvent.KEYCODE_NUMPAD_2 -> {
+                    if (mainDrawerLayout?.isDrawerOpen(drawerLocation) != true) {
+                        mainDrawerLayout?.openDrawer(drawerLocation)
+                    }
+                    buttonClickListener.onClick(showHistoryButton)
+                    mainDrawerLayout?.post { focusDrawerListOrButton() }
+                    true
+                }
+                android.view.KeyEvent.KEYCODE_3,
+                android.view.KeyEvent.KEYCODE_NUMPAD_3 -> {
+                    closeDrawer()
+                    showSearchArticleDialog()
+                    true
+                }
+                android.view.KeyEvent.KEYCODE_4,
+                android.view.KeyEvent.KEYCODE_NUMPAD_4 -> {
+                    closeDrawer()
+                    showSelectArticleDialog()
+                    true
+                }
+                android.view.KeyEvent.KEYCODE_5,
+                android.view.KeyEvent.KEYCODE_NUMPAD_5 -> {
+                    onChangeBlockStateButtonClicked()
+                    true
+                }
+                android.view.KeyEvent.KEYCODE_6,
+                android.view.KeyEvent.KEYCODE_NUMPAD_6 -> {
+                    closeDrawer()
+                    onEditBlockListButtonClicked()
+                    true
+                }
+                else -> false
+            }
+        }
+
+        if (event.isAltPressed) return false
+
+        // 右側選單開啟時，導覽鍵直接操作書籤／紀錄清單
+        if (mainDrawerLayout?.isDrawerOpen(drawerLocation) == true && !event.isCtrlPressed && !event.isShiftPressed) {
+            val drawerLv = mainDrawerLayout?.findViewById<View>(R.id.bookmark_list_view) as? ASListView
+            drawerLv?.pcFocusEnabled = true
+            return when (keyCode) {
+                android.view.KeyEvent.KEYCODE_P,
+                android.view.KeyEvent.KEYCODE_DPAD_UP -> drawerLv?.movePcFocusBy(-1) ?: true
+                android.view.KeyEvent.KEYCODE_N,
+                android.view.KeyEvent.KEYCODE_DPAD_DOWN -> drawerLv?.movePcFocusBy(1) ?: true
+                android.view.KeyEvent.KEYCODE_PAGE_UP -> drawerLv?.movePcFocusPage(-1) ?: true
+                android.view.KeyEvent.KEYCODE_PAGE_DOWN -> drawerLv?.movePcFocusPage(1) ?: true
+                android.view.KeyEvent.KEYCODE_R,
+                android.view.KeyEvent.KEYCODE_DPAD_RIGHT,
+                android.view.KeyEvent.KEYCODE_ENTER,
+                android.view.KeyEvent.KEYCODE_NUMPAD_ENTER,
+                android.view.KeyEvent.KEYCODE_DPAD_CENTER -> drawerLv?.activatePcFocusItem() ?: false
+                android.view.KeyEvent.KEYCODE_Q,
+                android.view.KeyEvent.KEYCODE_DPAD_LEFT,
+                android.view.KeyEvent.KEYCODE_ESCAPE -> {
+                    closeDrawer()
+                    true
+                }
+                else -> false
+            }
+        }
+
+        val asListView = listView as? ASListView
+
+        // Ctrl 組合鍵：^P 發表文章、^Q 查詢作者
+        if (event.isCtrlPressed) {
+            return when (keyCode) {
+                android.view.KeyEvent.KEYCODE_P -> {
+                    onPostButtonClicked()
+                    true
+                }
+                android.view.KeyEvent.KEYCODE_Q -> {
+                    val focused = focusedBoardItem() ?: return false
+                    TelnetClient.myInstance!!.sendDataToServer(
+                        com.kota.telnet.TelnetOutputBuilder.create()
+                            .pushString("${focused.first}\n")
+                            .pushKey(TelnetKeyboard.CTRL_Q)
+                            .build()
+                    )
+                    true
+                }
+                else -> false
+            }
+        }
+
+        // Shift 組合鍵：P/N 翻頁、$ 最後一篇、E/T 重編文章/標題、F 寄回信箱、S 主題串接、~ 串接暨關鍵字搜尋
+        if (event.isShiftPressed) {
+            return when (keyCode) {
+                android.view.KeyEvent.KEYCODE_P -> asListView?.movePcFocusPage(-1) ?: false
+                android.view.KeyEvent.KEYCODE_N -> asListView?.movePcFocusPage(1) ?: false
+                android.view.KeyEvent.KEYCODE_4 -> {
+                    if (count > 0) {
+                        setPcFocusTarget(count - 1)
+                        mLastPageClickListener.onClick(null)
+                        true
+                    } else false
+                }
+                android.view.KeyEvent.KEYCODE_E,
+                android.view.KeyEvent.KEYCODE_T -> {
+                    val focused = focusedBoardItem() ?: return false
+                    val myName = TelnetClient.myInstance?.username ?: ""
+                    if (myName.isNotEmpty() && !focused.second.author.equals(myName, ignoreCase = true)) {
+                        showShortToast("只能修改自己的文章")
+                        return true
+                    }
+                    loadItemAtIndex(focused.first - 1)
+                    PageContainer.instance!!.articlePage.pendingEditOnLoad = true
+                    true
+                }
+                android.view.KeyEvent.KEYCODE_F -> {
+                    val focused = focusedBoardItem() ?: return false
+                    if (propertiesUsername.isNotEmpty()) {
+                        pushCommand(BahamutCommandFSendMail(propertiesUsername, focused.first))
+                        true
+                    } else false
+                }
+                android.view.KeyEvent.KEYCODE_S -> {
+                    val focused = focusedBoardItem() ?: return false
+                    onListArticle(focused.first)
+                    true
+                }
+                android.view.KeyEvent.KEYCODE_GRAVE -> {
+                    showSearchArticleDialog()
+                    true
+                }
+                else -> false
+            }
+        }
+
+        // 數字鍵 1~9：跳到 ## 號文章（開啟編號輸入框並預填第一位數字）
+        val digit: String? = when (keyCode) {
+            android.view.KeyEvent.KEYCODE_1, android.view.KeyEvent.KEYCODE_NUMPAD_1 -> "1"
+            android.view.KeyEvent.KEYCODE_2, android.view.KeyEvent.KEYCODE_NUMPAD_2 -> "2"
+            android.view.KeyEvent.KEYCODE_3, android.view.KeyEvent.KEYCODE_NUMPAD_3 -> "3"
+            android.view.KeyEvent.KEYCODE_4, android.view.KeyEvent.KEYCODE_NUMPAD_4 -> "4"
+            android.view.KeyEvent.KEYCODE_5, android.view.KeyEvent.KEYCODE_NUMPAD_5 -> "5"
+            android.view.KeyEvent.KEYCODE_6, android.view.KeyEvent.KEYCODE_NUMPAD_6 -> "6"
+            android.view.KeyEvent.KEYCODE_7, android.view.KeyEvent.KEYCODE_NUMPAD_7 -> "7"
+            android.view.KeyEvent.KEYCODE_8, android.view.KeyEvent.KEYCODE_NUMPAD_8 -> "8"
+            android.view.KeyEvent.KEYCODE_9, android.view.KeyEvent.KEYCODE_NUMPAD_9 -> "9"
+            else -> null
+        }
+        if (digit != null) {
+            val dialogSelectArticle = DialogSelectArticle()
+            dialogSelectArticle.setListener(this)
+            dialogSelectArticle.setInitialInput(digit)
+            dialogSelectArticle.show()
+            return true
+        }
+
+        return when (keyCode) {
+            // (p)(↑) 上移一篇文章
+            android.view.KeyEvent.KEYCODE_P,
+            android.view.KeyEvent.KEYCODE_DPAD_UP -> asListView?.movePcFocusBy(-1) ?: false
+
+            // (n)(↓) 下移一篇文章
+            android.view.KeyEvent.KEYCODE_N,
+            android.view.KeyEvent.KEYCODE_DPAD_DOWN -> asListView?.movePcFocusBy(1) ?: false
+
+            // (PgUp) 上移一頁、(PgDn) 下移一頁
+            android.view.KeyEvent.KEYCODE_PAGE_UP -> asListView?.movePcFocusPage(-1) ?: false
+            android.view.KeyEvent.KEYCODE_PAGE_DOWN -> asListView?.movePcFocusPage(1) ?: false
+
+            // (r)(→)(Enter) 閱讀此篇文章
+            android.view.KeyEvent.KEYCODE_R,
+            android.view.KeyEvent.KEYCODE_DPAD_RIGHT,
+            android.view.KeyEvent.KEYCODE_ENTER,
+            android.view.KeyEvent.KEYCODE_NUMPAD_ENTER,
+            android.view.KeyEvent.KEYCODE_DPAD_CENTER -> asListView?.activatePcFocusItem() ?: false
+
+            // (q)(←)(Esc) 返回上層
+            android.view.KeyEvent.KEYCODE_Q,
+            android.view.KeyEvent.KEYCODE_DPAD_LEFT,
+            android.view.KeyEvent.KEYCODE_ESCAPE -> onBackPressed()
+
+            // (End) 跳到最後一篇文章
+            android.view.KeyEvent.KEYCODE_MOVE_END -> {
+                if (count > 0) {
+                    setPcFocusTarget(count - 1)
+                    mLastPageClickListener.onClick(null)
+                    true
+                } else false
+            }
+
+            // (d) 刪除文章
+            android.view.KeyEvent.KEYCODE_D -> {
+                val focused = focusedBoardItem() ?: return false
+                ASAlertDialog.createDialog()
+                    .setTitle(getContextString(R.string.delete))
+                    .setMessage(getContextString(R.string.del_this_article))
+                    .addButton(getContextString(R.string.cancel))
+                    .addButton(getContextString(R.string.delete))
+                    .setListener { _, index ->
+                        if (index == 1) {
+                            pushCommand(BahamutCommandDeleteArticle(focused.first))
+                        }
+                    }.scheduleDismissOnPageDisappear(this).show()
+                true
+            }
+
+            // (g) 推薦此篇文章
+            android.view.KeyEvent.KEYCODE_G -> {
+                val focused = focusedBoardItem() ?: return false
+                ASAlertDialog.createDialog()
+                    .setTitle(getContextString(R.string.do_gy))
+                    .setMessage(getContextString(R.string.gy_this_article))
+                    .addButton(getContextString(R.string.cancel))
+                    .addButton(getContextString(R.string.do_gy))
+                    .setListener { _, index ->
+                        if (index == 1) {
+                            pushCommand(BahamutCommandGoodArticle(focused.first))
+                        }
+                    }.scheduleDismissOnPageDisappear(this).show()
+                true
+            }
+
+            // (Tab) 精華區
+            android.view.KeyEvent.KEYCODE_TAB -> {
+                toEssencePageClickListener.onClick(null)
+                true
+            }
+
+            // ([) 移至同標題上一篇、(]) 移至同標題下一篇、(=)(\) 移至同標題首篇（不開啟文章，於列表聚焦該篇）
+            android.view.KeyEvent.KEYCODE_LEFT_BRACKET -> {
+                val focused = focusedBoardItem() ?: return false
+                pushCommand(BahamutCommandMoveSameTitle(focused.first, BahamutCommandMoveSameTitle.Mode.UP))
+                true
+            }
+            android.view.KeyEvent.KEYCODE_RIGHT_BRACKET -> {
+                val focused = focusedBoardItem() ?: return false
+                pushCommand(BahamutCommandMoveSameTitle(focused.first, BahamutCommandMoveSameTitle.Mode.DOWN))
+                true
+            }
+            android.view.KeyEvent.KEYCODE_EQUALS,
+            android.view.KeyEvent.KEYCODE_BACKSLASH -> {
+                val focused = focusedBoardItem() ?: return false
+                pushCommand(BahamutCommandMoveSameTitle(focused.first, BahamutCommandMoveSameTitle.Mode.TOP))
+                true
+            }
+
+            else -> super.onPcKeyDown(keyCode, event)
+        }
+    }
+
     // com.kota.Bahamut.ListPage.TelnetListPage
     override fun onListViewItemLongClicked(itemView: View?, index: Int): Boolean {
         onListArticle(index + 1)
@@ -813,6 +1173,8 @@ open class BoardMainPage : TelnetListPage(),
             i = -1
         }
         if (i >= 0) {
+            // PC 模式：以編號指定的項目即為焦點項目
+            setPcFocusTarget(i)
             setListViewSelection(i)
         }
     }

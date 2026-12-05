@@ -248,6 +248,73 @@ class MessageMain:TelnetPage() {
         btnChat.performClick()
     }
 
+    override fun getPcShortcutHelpTitle(): String = "鍵盤操作說明 - 即時訊息"
+
+    override fun getPcShortcutHelp(): List<Pair<String, String>> = listOf(
+        "Alt+S" to "跳至搜尋欄",
+        "Alt+1" to "切換至「聊天」分頁",
+        "Alt+2" to "切換至「名單」分頁",
+        "Alt+3" to "開啟訊息設定",
+        "PgUp / PgDn" to "捲動或切換名單頁",
+        "Esc" to "返回"
+    )
+
+    /** PC 鍵盤：Alt 組合鍵切換分頁、搜尋與設定 */
+    override fun onPcKeyDown(keyCode: Int, event: android.view.KeyEvent): Boolean {
+        if (event.isCtrlPressed || event.isMetaPressed) {
+            return super.onPcKeyDown(keyCode, event)
+        }
+        if (event.isAltPressed && !event.isShiftPressed) {
+            return when (keyCode) {
+                android.view.KeyEvent.KEYCODE_S -> {
+                    searchWord.requestFocus()
+                    searchWord.setSelection(searchWord.text?.length ?: 0)
+                    true
+                }
+                android.view.KeyEvent.KEYCODE_1,
+                android.view.KeyEvent.KEYCODE_NUMPAD_1 -> {
+                    mainLayout.findViewById<View>(R.id.Message_Main_Button_Chat)?.performClick()
+                    true
+                }
+                android.view.KeyEvent.KEYCODE_2,
+                android.view.KeyEvent.KEYCODE_NUMPAD_2 -> {
+                    mainLayout.findViewById<View>(R.id.Message_Main_Button_List)?.performClick()
+                    true
+                }
+                android.view.KeyEvent.KEYCODE_3,
+                android.view.KeyEvent.KEYCODE_NUMPAD_3 -> {
+                    btnSettings.performClick()
+                    true
+                }
+                else -> false
+            }
+        }
+        if (!event.isAltPressed && !event.isShiftPressed) {
+            when (keyCode) {
+                android.view.KeyEvent.KEYCODE_ESCAPE -> return onBackPressed()
+                android.view.KeyEvent.KEYCODE_PAGE_UP -> {
+                    if (isUnderList) {
+                        mainLayout.findViewById<View>(R.id.Message_Main_Button_Prev)?.performClick()
+                    } else {
+                        val delta = (listView.height * 0.85f).toInt().coerceAtLeast(100)
+                        listView.smoothScrollBy(-delta, 150)
+                    }
+                    return true
+                }
+                android.view.KeyEvent.KEYCODE_PAGE_DOWN -> {
+                    if (isUnderList) {
+                        mainLayout.findViewById<View>(R.id.Message_Main_Button_Next)?.performClick()
+                    } else {
+                        val delta = (listView.height * 0.85f).toInt().coerceAtLeast(100)
+                        listView.smoothScrollBy(delta, 150)
+                    }
+                    return true
+                }
+            }
+        }
+        return super.onPcKeyDown(keyCode, event)
+    }
+
     override fun onBackPressed(): Boolean {
         // 離開名單
         if (isUnderList) {

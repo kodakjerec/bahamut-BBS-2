@@ -510,6 +510,226 @@ class ArticlePage : TelnetPage() {
         return true
     }
 
+    /** PC 模式：上下捲動文章內容 (direction: -1 往上捲一頁, +1 往下捲一頁) */
+    private fun scrollArticlePage(direction: Int): Boolean {
+        if (propertiesArticleViewMode == ArticleViewMode.Companion.MODE_TEXT) {
+            val listView = mainLayout.findViewById<ASListView?>(R.id.Article_contentList) ?: return false
+            val delta = (listView.height * 0.85f).toInt().coerceAtLeast(100) * direction
+            listView.smoothScrollBy(delta, 150)
+            return true
+        } else {
+            val scrollView = mainLayout.findViewById<ASScrollView?>(R.id.Article_contentTelnetViewBlock) ?: return false
+            val delta = (scrollView.height * 0.85f).toInt().coerceAtLeast(100) * direction
+            scrollView.scrollByClamped(0, delta)
+            return true
+        }
+    }
+
+    override fun getPcShortcutHelpTitle(): String = "鍵盤操作說明 - 文章閱讀"
+
+    override fun getPcShortcutHelp(): List<Pair<String, String>> = listOf(
+        "[ / ↑ / - / <" to "同主題上一篇",
+        "] / ↓ / + / >" to "同主題下一篇",
+        "= / \\" to "同主題最前篇",
+        ";" to "同主題最後篇",
+        "PgUp" to "內文往上捲動一頁",
+        "PgDn / 空白鍵" to "內文往下捲動一頁",
+        "g" to "寫得好！（推薦文章）",
+        "y" to "回應文章",
+        "/ / ?" to "搜尋標題",
+        "a / A" to "搜尋作者",
+        "q / ← / Esc" to "返回看板列表",
+        "Alt+M" to "開啟文章選項選單",
+        "Alt+1" to "推文",
+        "Alt+2" to "切換文字／Telnet 模式",
+        "Alt+3" to "開啟／隱藏工具列",
+        "Alt+4" to "加入黑名單",
+        "Alt+5" to "開啟連結",
+        "Alt+6" to "轉寄至信箱",
+        "Alt+7" to "載入全部圖片",
+        "Alt+E / Alt+D" to "修改／刪除文章（限本人）"
+    )
+
+    /** PC 鍵盤：BBS 文章選讀與 App 選項選單熱鍵對應 */
+    override fun onPcKeyDown(keyCode: Int, event: android.view.KeyEvent): Boolean {
+        if (event.isCtrlPressed || event.isMetaPressed) {
+            return super.onPcKeyDown(keyCode, event)
+        }
+
+        // Alt 組合鍵：App 專屬文章選項功能
+        if (event.isAltPressed && !event.isShiftPressed && event.repeatCount == 0) {
+            return when (keyCode) {
+                android.view.KeyEvent.KEYCODE_M -> {
+                    onMenuClicked()
+                    true
+                }
+                android.view.KeyEvent.KEYCODE_1,
+                android.view.KeyEvent.KEYCODE_NUMPAD_1 -> {
+                    onPushArticleButtonClicked()
+                    true
+                }
+                android.view.KeyEvent.KEYCODE_2,
+                android.view.KeyEvent.KEYCODE_NUMPAD_2 -> {
+                    changeViewMode()
+                    refreshExternalToolbar()
+                    true
+                }
+                android.view.KeyEvent.KEYCODE_3,
+                android.view.KeyEvent.KEYCODE_NUMPAD_3 -> {
+                    onExternalToolbarClicked()
+                    true
+                }
+                android.view.KeyEvent.KEYCODE_4,
+                android.view.KeyEvent.KEYCODE_NUMPAD_4 -> {
+                    onAddBlockListClicked()
+                    true
+                }
+                android.view.KeyEvent.KEYCODE_5,
+                android.view.KeyEvent.KEYCODE_NUMPAD_5 -> {
+                    onOpenLinkClicked()
+                    true
+                }
+                android.view.KeyEvent.KEYCODE_6,
+                android.view.KeyEvent.KEYCODE_NUMPAD_6 -> {
+                    boardMainPage?.funSendMail()
+                    true
+                }
+                android.view.KeyEvent.KEYCODE_7,
+                android.view.KeyEvent.KEYCODE_NUMPAD_7 -> {
+                    onLoadAllImageClicked()
+                    true
+                }
+                android.view.KeyEvent.KEYCODE_E -> {
+                    val author = telnetArticle?.author?.lowercase(Locale.getDefault())
+                    val logonUser = propertiesUsername.lowercase(Locale.getDefault())
+                    if (author != null && author == logonUser) {
+                        onEditButtonClicked()
+                        true
+                    } else false
+                }
+                android.view.KeyEvent.KEYCODE_D -> {
+                    val author = telnetArticle?.author?.lowercase(Locale.getDefault())
+                    val logonUser = propertiesUsername.lowercase(Locale.getDefault())
+                    if (author != null && author == logonUser) {
+                        onDeleteButtonClicked()
+                        true
+                    } else false
+                }
+                else -> false
+            }
+        }
+
+        if (event.isAltPressed) return false
+
+        // 捲動內文（允許長按連發）：PgUp 往上捲、PgDn / Space 往下捲
+        when (keyCode) {
+            android.view.KeyEvent.KEYCODE_PAGE_UP -> return scrollArticlePage(-1)
+            android.view.KeyEvent.KEYCODE_PAGE_DOWN,
+            android.view.KeyEvent.KEYCODE_SPACE -> return scrollArticlePage(1)
+        }
+
+        // 以下切換文章／功能指令不重複觸發
+        if (event.repeatCount > 0) return true
+
+        // Shift 組合鍵：< 上一篇、> / + 下一篇、? 搜尋標題、A 搜尋作者
+        if (event.isShiftPressed) {
+            return when (keyCode) {
+                android.view.KeyEvent.KEYCODE_COMMA -> {
+                    pageUpListener.onClick(null)
+                    true
+                }
+                android.view.KeyEvent.KEYCODE_PERIOD,
+                android.view.KeyEvent.KEYCODE_EQUALS -> {
+                    pageDownListener.onClick(null)
+                    true
+                }
+                android.view.KeyEvent.KEYCODE_SLASH -> {
+                    boardMainPage?.showSearchArticleDialog()
+                    true
+                }
+                android.view.KeyEvent.KEYCODE_A -> {
+                    boardMainPage?.let { board ->
+                        val dialog = com.kota.Bahamut.dialogs.DialogSearchArticle()
+                        dialog.setListener(board)
+                        dialog.focusAuthorOnShow()
+                        dialog.show()
+                        true
+                    } ?: false
+                }
+                else -> false
+            }
+        }
+
+        return when (keyCode) {
+            // (g) 寫得好!
+            android.view.KeyEvent.KEYCODE_G -> {
+                onGYButtonClicked()
+                true
+            }
+
+            // (y) 回應
+            android.view.KeyEvent.KEYCODE_Y -> {
+                replyListener.onClick(null)
+                true
+            }
+
+            // ([)(↑)(-) 上一篇（同主題上一篇）
+            android.view.KeyEvent.KEYCODE_LEFT_BRACKET,
+            android.view.KeyEvent.KEYCODE_DPAD_UP,
+            android.view.KeyEvent.KEYCODE_MINUS,
+            android.view.KeyEvent.KEYCODE_NUMPAD_SUBTRACT -> {
+                pageUpListener.onClick(null)
+                true
+            }
+
+            // (])(↓)(+) 下一篇（同主題下一篇）
+            android.view.KeyEvent.KEYCODE_RIGHT_BRACKET,
+            android.view.KeyEvent.KEYCODE_DPAD_DOWN,
+            android.view.KeyEvent.KEYCODE_PLUS,
+            android.view.KeyEvent.KEYCODE_NUMPAD_ADD -> {
+                pageDownListener.onClick(null)
+                true
+            }
+
+            // (=)(\) 同主題最前篇
+            android.view.KeyEvent.KEYCODE_EQUALS,
+            android.view.KeyEvent.KEYCODE_BACKSLASH -> {
+                moveToTopArticle()
+                true
+            }
+
+            // (;) 同主題最後篇
+            android.view.KeyEvent.KEYCODE_SEMICOLON -> {
+                moveToBottomArticle()
+                true
+            }
+
+            // (/) 搜尋標題
+            android.view.KeyEvent.KEYCODE_SLASH -> {
+                boardMainPage?.showSearchArticleDialog()
+                true
+            }
+
+            // (a) 搜尋作者
+            android.view.KeyEvent.KEYCODE_A -> {
+                boardMainPage?.let { board ->
+                    val dialog = com.kota.Bahamut.dialogs.DialogSearchArticle()
+                    dialog.setListener(board)
+                    dialog.focusAuthorOnShow()
+                    dialog.show()
+                    true
+                } ?: false
+            }
+
+            // (q)(←)(Esc) 返回看板
+            android.view.KeyEvent.KEYCODE_Q,
+            android.view.KeyEvent.KEYCODE_DPAD_LEFT,
+            android.view.KeyEvent.KEYCODE_ESCAPE -> onBackPressed()
+
+            else -> super.onPcKeyDown(keyCode, event)
+        }
+    }
+
     // com.kota.asFramework.pageController.ASViewController
     override fun onMenuButtonClicked(): Boolean {
         onMenuClicked()
@@ -909,7 +1129,11 @@ class ArticlePage : TelnetPage() {
         boardMainPage = aBoardMainPage
     }
 
+    /** PC 模式：由看板列表直接按 E/T 觸發，文章載入完成後自動開啟編輯頁 */
+    var pendingEditOnLoad: Boolean = false
+
     override fun clear() {
+        pendingEditOnLoad = false
         ASCoroutine.ensureMainThread {
             ThumbnailItemView.clearManualLoadedUrls()
             telnetArticle?.clear()
@@ -945,6 +1169,12 @@ class ArticlePage : TelnetPage() {
             listAdapter.notifyDataSetChanged()
         }
         dismissProcessingDialog()
+
+        if (pendingEditOnLoad) {
+            pendingEditOnLoad = false
+            onEditButtonClicked()
+            return true
+        }
 
         // 檢查是否有從串接頁編輯文章的任務
         isSuccess = verifyAndEditFromLinked(aArticle)

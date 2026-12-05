@@ -707,6 +707,109 @@ class PostArticlePage : TelnetPage(), View.OnClickListener, AdapterView.OnItemSe
     }
 
     /** 按下 返回  */
+    /** 取得目前畫面上可見的工具列按鈕清單（上排延伸列接續下排主要列，依實際顯示順序） */
+    private fun visibleToolbarButtons(): List<View> {
+        val result = mutableListOf<View>()
+        val rowExtended = mainLayout?.findViewById<LinearLayout>(R.id.toolbar_row_extended)
+        val rowPrimary = mainLayout?.findViewById<LinearLayout>(R.id.toolbar_row_primary)
+        listOfNotNull(rowExtended, rowPrimary).forEach { row ->
+            if (row.visibility == View.VISIBLE) {
+                for (i in 0 until row.childCount) {
+                    val child = row.getChildAt(i)
+                    if (child.id != View.NO_ID && child.visibility == View.VISIBLE) {
+                        result.add(child)
+                    }
+                }
+            }
+        }
+        return result
+    }
+
+    /** 讀取工具列按鈕文字（支援單行 TextView 與多行 LinearLayout） */
+    private fun extractButtonLabel(view: View): String {
+        if (view is TextView) return view.text?.toString()?.trim() ?: ""
+        if (view is ViewGroup) {
+            val sb = StringBuilder()
+            for (i in 0 until view.childCount) {
+                val part = extractButtonLabel(view.getChildAt(i))
+                if (part.isNotEmpty()) sb.append(part)
+            }
+            return sb.toString()
+        }
+        return ""
+    }
+
+    override fun getPcShortcutHelpTitle(): String = "鍵盤操作說明 - 發表／編輯文章"
+
+    override fun getPcShortcutHelp(): List<Pair<String, String>> = buildList {
+        add("Alt+Q" to "開啟分類前綴選單")
+        add("Alt+H" to "跳至標題欄")
+        add("Alt+C" to "跳至內文欄")
+        val buttons = visibleToolbarButtons()
+        buttons.take(10).forEachIndexed { idx, btn ->
+            val keyNum = if (idx == 9) "0" else (idx + 1).toString()
+            val label = extractButtonLabel(btn).ifEmpty { "按鈕 $keyNum" }
+            add("Alt+$keyNum" to label)
+        }
+        add("Esc" to "取消／返回")
+    }
+
+    /** PC 鍵盤：Alt 組合鍵跳轉區塊與觸發底部工具列按鈕 */
+    override fun onPcKeyDown(keyCode: Int, event: android.view.KeyEvent): Boolean {
+        if (event.isCtrlPressed || event.isMetaPressed) {
+            return super.onPcKeyDown(keyCode, event)
+        }
+        if (event.isAltPressed && !event.isShiftPressed) {
+            // Alt+1~0 對應目前畫面順序的工具列按鈕
+            val slotIndex = when (keyCode) {
+                android.view.KeyEvent.KEYCODE_1, android.view.KeyEvent.KEYCODE_NUMPAD_1 -> 0
+                android.view.KeyEvent.KEYCODE_2, android.view.KeyEvent.KEYCODE_NUMPAD_2 -> 1
+                android.view.KeyEvent.KEYCODE_3, android.view.KeyEvent.KEYCODE_NUMPAD_3 -> 2
+                android.view.KeyEvent.KEYCODE_4, android.view.KeyEvent.KEYCODE_NUMPAD_4 -> 3
+                android.view.KeyEvent.KEYCODE_5, android.view.KeyEvent.KEYCODE_NUMPAD_5 -> 4
+                android.view.KeyEvent.KEYCODE_6, android.view.KeyEvent.KEYCODE_NUMPAD_6 -> 5
+                android.view.KeyEvent.KEYCODE_7, android.view.KeyEvent.KEYCODE_NUMPAD_7 -> 6
+                android.view.KeyEvent.KEYCODE_8, android.view.KeyEvent.KEYCODE_NUMPAD_8 -> 7
+                android.view.KeyEvent.KEYCODE_9, android.view.KeyEvent.KEYCODE_NUMPAD_9 -> 8
+                android.view.KeyEvent.KEYCODE_0, android.view.KeyEvent.KEYCODE_NUMPAD_0 -> 9
+                else -> -1
+            }
+            if (slotIndex >= 0) {
+                val buttons = visibleToolbarButtons()
+                val target = buttons.getOrNull(slotIndex) ?: return false
+                target.performClick()
+                return true
+            }
+            return when (keyCode) {
+                android.view.KeyEvent.KEYCODE_Q -> {
+                    val selector = headerSelector
+                    if (selector != null && selector.visibility == View.VISIBLE) {
+                        selector.performClick()
+                        true
+                    } else false
+                }
+                android.view.KeyEvent.KEYCODE_H -> {
+                    titleField?.let {
+                        it.requestFocus()
+                        it.setSelection(it.text?.length ?: 0)
+                        true
+                    } ?: false
+                }
+                android.view.KeyEvent.KEYCODE_C -> {
+                    contentField?.let {
+                        it.requestFocus()
+                        true
+                    } ?: false
+                }
+                else -> false
+            }
+        }
+        if (!event.isAltPressed && !event.isShiftPressed && keyCode == android.view.KeyEvent.KEYCODE_ESCAPE) {
+            return onBackPressed()
+        }
+        return super.onPcKeyDown(keyCode, event)
+    }
+
     override fun onBackPressed(): Boolean {
         if (titleField?.text.toString().isEmpty() && contentField?.text
                 .toString().isEmpty()

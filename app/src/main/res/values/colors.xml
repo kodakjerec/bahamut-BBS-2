@@ -64,13 +64,13 @@
     <!-- 對話框工具列顏色 -->
     <color name="dialog_toolbar_background_color_normal">#FF400000</color>
     <color name="dialog_toolbar_background_color_pressed">#FFFFC90E</color>
-    <color name="dialog_toolbar_background_color_focused">#FFFF7F27</color>
+    <color name="dialog_toolbar_background_color_focused">@color/dialog_toolbar_background_color_normal</color>
     <color name="dialog_toolbar_background_color_disabled">#FF200000</color>
 
     <!-- 基礎介面背景顏色 (供 Drawable 使用) -->
     <color name="dialog_item_background_normal">#FF400000</color>
     <color name="dialog_item_background_pressed">#FFFFC90E</color>
-    <color name="dialog_item_background_focused">#FFFF7F27</color>
+    <color name="dialog_item_background_focused">@color/dialog_item_background_normal</color>
     <color name="dialog_item_background_disabled">#FF200000</color>
 
     <color name="dialog_select_article_item_background_normal">#FF303030</color>
@@ -78,12 +78,12 @@
 
     <!-- 清單點擊 -->
     <color name="list_dialog_item_background_pressed">#FFFEBE27</color>
-    <color name="list_dialog_item_background_focused">#FF95BF17</color>
+    <color name="list_dialog_item_background_focused">@color/page_background</color>
     <color name="dark_list_dialog_item_background_pressed">#FF404040</color>
 
     <color name="toolbar_background_color_normal">#FF002020</color>
     <color name="toolbar_background_color_pressed">#FFB5E61D</color>
-    <color name="toolbar_background_color_focused">#FF22B14C</color>
+    <color name="toolbar_background_color_focused">@color/toolbar_background_color_normal</color>
     <color name="toolbar_background_color_disabled">#FF001A1A</color>
 
     <!-- 看板列表項目顏色 -->

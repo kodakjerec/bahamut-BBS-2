@@ -103,7 +103,7 @@
             android:visibility="gone"
             android:text="@string/list_empty"
             style="@style/TextViewNormal"/>
-        <ListView
+        <com.kota.asFramework.ui.ASListView
             android:id="@+id/bookmark_list_view"
             android:layout_width="match_parent"
             android:layout_height="0dp"

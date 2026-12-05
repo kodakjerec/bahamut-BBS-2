@@ -223,6 +223,84 @@ class ArticleEssencePage() : TelnetPage(), View.OnClickListener, SendMailPageLis
         return super.onBackPressed()
     }
 
+    /** PC 模式：上下捲動精華文章內容 */
+    private fun scrollEssencePage(direction: Int): Boolean {
+        if (viewMode == ArticleViewMode.MODE_TEXT) {
+            val lv = asListView ?: return false
+            val delta = (lv.height * 0.85f).toInt().coerceAtLeast(100) * direction
+            lv.smoothScrollBy(delta, 150)
+            return true
+        } else {
+            val sv = telnetViewBlock ?: return false
+            val delta = (sv.height * 0.85f).toInt().coerceAtLeast(100) * direction
+            sv.scrollByClamped(0, delta)
+            return true
+        }
+    }
+
+    override fun getPcShortcutHelpTitle(): String = "鍵盤操作說明 - 精華文章閱讀"
+
+    override fun getPcShortcutHelp(): List<Pair<String, String>> = listOf(
+        "[ / ↑ / p" to "上一篇精華文章",
+        "] / ↓ / n" to "下一篇精華文章",
+        "PgUp" to "內文往上捲動一頁",
+        "PgDn / 空白鍵" to "內文往下捲動一頁",
+        "Alt+1" to "切換文字／Telnet 模式",
+        "Alt+M" to "開啟文章選單",
+        "q / ← / Esc" to "返回精華區列表"
+    )
+
+    /** PC 鍵盤：精華文章閱讀熱鍵對應 */
+    override fun onPcKeyDown(keyCode: Int, event: android.view.KeyEvent): Boolean {
+        if (event.isCtrlPressed || event.isMetaPressed) {
+            return super.onPcKeyDown(keyCode, event)
+        }
+
+        if (event.isAltPressed && !event.isShiftPressed && event.repeatCount == 0) {
+            return when (keyCode) {
+                android.view.KeyEvent.KEYCODE_1,
+                android.view.KeyEvent.KEYCODE_NUMPAD_1 -> {
+                    reloadViewMode()
+                    true
+                }
+                android.view.KeyEvent.KEYCODE_M -> {
+                    onMenuClicked()
+                    true
+                }
+                else -> false
+            }
+        }
+
+        if (event.isAltPressed) return false
+
+        when (keyCode) {
+            android.view.KeyEvent.KEYCODE_PAGE_UP -> return scrollEssencePage(-1)
+            android.view.KeyEvent.KEYCODE_PAGE_DOWN,
+            android.view.KeyEvent.KEYCODE_SPACE -> return scrollEssencePage(1)
+        }
+
+        if (event.repeatCount > 0 || event.isShiftPressed) return true
+
+        return when (keyCode) {
+            android.view.KeyEvent.KEYCODE_LEFT_BRACKET,
+            android.view.KeyEvent.KEYCODE_DPAD_UP,
+            android.view.KeyEvent.KEYCODE_P -> {
+                onPageUpButtonClicked()
+                true
+            }
+            android.view.KeyEvent.KEYCODE_RIGHT_BRACKET,
+            android.view.KeyEvent.KEYCODE_DPAD_DOWN,
+            android.view.KeyEvent.KEYCODE_N -> {
+                onPageDownButtonClicked()
+                true
+            }
+            android.view.KeyEvent.KEYCODE_Q,
+            android.view.KeyEvent.KEYCODE_DPAD_LEFT,
+            android.view.KeyEvent.KEYCODE_ESCAPE -> onBackPressed()
+            else -> super.onPcKeyDown(keyCode, event)
+        }
+    }
+
     override fun onPageDidDisappear() {
         pageUpButton = null
         pageDownButton = null

@@ -59,6 +59,81 @@ class BoardEssencePage : TelnetListPage() {
         return true
     }
 
+    override fun getPcShortcutHelpTitle(): String = "鍵盤操作說明 - 精華區列表"
+
+    override fun getPcShortcutHelp(): List<Pair<String, String>> = listOf(
+        "p / ↑" to "上一個項目",
+        "n / ↓" to "下一個項目",
+        "P / PgUp" to "上一頁",
+        "N / PgDn" to "下一頁",
+        "Home" to "跳至最前頁",
+        "End / $" to "跳至最後頁",
+        "r / → / Enter" to "進入目錄／閱讀文章",
+        "q / ← / Esc" to "返回上層"
+    )
+
+    /** PC 鍵盤：精華區列表熱鍵對應 */
+    override fun onPcKeyDown(keyCode: Int, event: android.view.KeyEvent): Boolean {
+        if (event.isCtrlPressed || event.isAltPressed || event.isMetaPressed) {
+            return super.onPcKeyDown(keyCode, event)
+        }
+        val asListView = listView as? ASListView
+
+        if (event.isShiftPressed) {
+            return when (keyCode) {
+                android.view.KeyEvent.KEYCODE_P -> asListView?.movePcFocusPage(-1) ?: false
+                android.view.KeyEvent.KEYCODE_N -> asListView?.movePcFocusPage(1) ?: false
+                android.view.KeyEvent.KEYCODE_4 -> {
+                    if (count > 0) {
+                        setPcFocusTarget(count - 1)
+                        moveToLastPosition()
+                        true
+                    } else false
+                }
+                else -> false
+            }
+        }
+
+        return when (keyCode) {
+            android.view.KeyEvent.KEYCODE_P,
+            android.view.KeyEvent.KEYCODE_DPAD_UP -> asListView?.movePcFocusBy(-1) ?: false
+
+            android.view.KeyEvent.KEYCODE_N,
+            android.view.KeyEvent.KEYCODE_DPAD_DOWN -> asListView?.movePcFocusBy(1) ?: false
+
+            android.view.KeyEvent.KEYCODE_PAGE_UP -> asListView?.movePcFocusPage(-1) ?: false
+            android.view.KeyEvent.KEYCODE_PAGE_DOWN -> asListView?.movePcFocusPage(1) ?: false
+
+            android.view.KeyEvent.KEYCODE_MOVE_HOME -> {
+                if (count > 0) {
+                    setPcFocusTarget(0)
+                    moveToFirstPosition()
+                    true
+                } else false
+            }
+
+            android.view.KeyEvent.KEYCODE_MOVE_END -> {
+                if (count > 0) {
+                    setPcFocusTarget(count - 1)
+                    moveToLastPosition()
+                    true
+                } else false
+            }
+
+            android.view.KeyEvent.KEYCODE_R,
+            android.view.KeyEvent.KEYCODE_DPAD_RIGHT,
+            android.view.KeyEvent.KEYCODE_ENTER,
+            android.view.KeyEvent.KEYCODE_NUMPAD_ENTER,
+            android.view.KeyEvent.KEYCODE_DPAD_CENTER -> asListView?.activatePcFocusItem() ?: false
+
+            android.view.KeyEvent.KEYCODE_Q,
+            android.view.KeyEvent.KEYCODE_DPAD_LEFT,
+            android.view.KeyEvent.KEYCODE_ESCAPE -> onBackPressed()
+
+            else -> super.onPcKeyDown(keyCode, event)
+        }
+    }
+
     override val isAutoLoadEnable: Boolean
         get() = false
 

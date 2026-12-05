@@ -133,7 +133,8 @@ class StartPage : TelnetPage() {
                 context!!.packageManager.getPackageInfo(context!!.packageName, 0)
             val versionCode = PackageInfoCompat.getLongVersionCode(packageInfo).toInt()
             val versionName = packageInfo.versionName
-            (findViewById(R.id.version) as TelnetTextViewSmall).text = "$versionCode - $versionName"
+            val pcSuffix = if (com.kota.Bahamut.PcModeDetector.isPcMode) "\nPC mode" else ""
+            (findViewById(R.id.version) as TelnetTextViewSmall).text = "$versionCode - $versionName$pcSuffix"
         } catch (e: PackageManager.NameNotFoundException) {
             throw RuntimeException(e)
         }
@@ -142,6 +143,10 @@ class StartPage : TelnetPage() {
     override fun onPageWillAppear() {
         val pageContainer = PageContainer.instance!!
         pageContainer.cleanStartPage()
+        // PC 模式：預設焦點放在「連線」按鈕
+        if (com.kota.Bahamut.PcModeDetector.isPcMode) {
+            ASNavigationController.requestPcFocus(findViewById(R.id.Start_connectButton))
+        }
     }
 
     override fun onPageDidDisappear() {
@@ -168,8 +173,36 @@ class StartPage : TelnetPage() {
         return true
     }
 
+    override fun getPcShortcutHelpTitle(): String = "鍵盤操作說明 - 勇者入口"
+
+    override fun getPcShortcutHelp(): List<Pair<String, String>> = listOf(
+        "Enter" to "連線",
+        "Esc" to "離開"
+    )
+
+    /** PC 鍵盤: Enter 連線, Esc 離開  */
+    override fun onPcKeyDown(keyCode: Int, event: android.view.KeyEvent): Boolean {
+        return when (keyCode) {
+            android.view.KeyEvent.KEYCODE_ENTER,
+            android.view.KeyEvent.KEYCODE_NUMPAD_ENTER -> {
+                onConnectButtonClicked()
+                true
+            }
+            android.view.KeyEvent.KEYCODE_ESCAPE -> {
+                onExitButtonClicked()
+                true
+            }
+            else -> false
+        }
+    }
+
     /** 按下連線按鈕  */
     fun onConnectButtonClicked() {
+        // PC 模式不需要通知權限流程，直接連線 (Enter 一次即可連線)
+        if (com.kota.Bahamut.PcModeDetector.isPcMode) {
+            connect()
+            return
+        }
         // 顯示權限對話框
         if (getShowNotificationPermissionDialog()) {
             connect()

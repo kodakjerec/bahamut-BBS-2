@@ -156,6 +156,7 @@ open class BookmarkManagePage(
         val bookmarkList = bookmarkStore?.getBookmarkList(boardName)
         if (currentMode == 1) bookmarkList?.loadHistoryList(bookmarks)
         else bookmarkList?.loadBookmarkList(bookmarks)
+        schedulePcFocus()
     }
 
     /**
@@ -395,6 +396,96 @@ open class BookmarkManagePage(
      *
      * @return 是否已處理手勢
      */
+    override fun getPcShortcutHelpTitle(): String = "鍵盤操作說明 - 書籤管理"
+
+    override fun getPcShortcutHelp(): List<Pair<String, String>> = buildList {
+        add("p / ↑" to "上一個項目")
+        add("n / ↓" to "下一個項目")
+        add("PgUp / PgDn" to "上一頁／下一頁")
+        add("r / → / Enter" to "套用該書籤／紀錄搜尋")
+        if (currentMode == 0) {
+            add("e / Alt+E" to "修改焦點書籤")
+        }
+        add("d / Del" to "刪除焦點項目")
+        add("Alt+M" to "開啟右上角選單")
+        add("Alt+1 / Alt+2" to "切換「書籤」／「紀錄」分頁")
+        add("q / ← / Esc" to "返回看板")
+    }
+
+    /** PC 鍵盤：書籤管理頁導覽與 App 專屬功能熱鍵 */
+    override fun onPcKeyDown(keyCode: Int, event: android.view.KeyEvent): Boolean {
+        if (event.isCtrlPressed || event.isMetaPressed) {
+            return super.onPcKeyDown(keyCode, event)
+        }
+
+        // Alt 組合鍵：切換分頁、選單與修改
+        if (event.isAltPressed && !event.isShiftPressed) {
+            return when (keyCode) {
+                android.view.KeyEvent.KEYCODE_M -> {
+                    showMenu()
+                    true
+                }
+                android.view.KeyEvent.KEYCODE_1,
+                android.view.KeyEvent.KEYCODE_NUMPAD_1 -> {
+                    bookmarkButton.performClick()
+                    true
+                }
+                android.view.KeyEvent.KEYCODE_2,
+                android.view.KeyEvent.KEYCODE_NUMPAD_2 -> {
+                    historyButton.performClick()
+                    true
+                }
+                android.view.KeyEvent.KEYCODE_E -> {
+                    if (currentMode == 0 && pcFocusPosition in 0 until count) {
+                        onEditClick(null, pcFocusPosition)
+                        true
+                    } else false
+                }
+                else -> false
+            }
+        }
+
+        if (event.isAltPressed || event.isShiftPressed) return false
+
+        return when (keyCode) {
+            android.view.KeyEvent.KEYCODE_P,
+            android.view.KeyEvent.KEYCODE_DPAD_UP -> movePcFocusBy(-1)
+
+            android.view.KeyEvent.KEYCODE_N,
+            android.view.KeyEvent.KEYCODE_DPAD_DOWN -> movePcFocusBy(1)
+
+            android.view.KeyEvent.KEYCODE_PAGE_UP -> movePcFocusPage(-1)
+            android.view.KeyEvent.KEYCODE_PAGE_DOWN -> movePcFocusPage(1)
+
+            android.view.KeyEvent.KEYCODE_R,
+            android.view.KeyEvent.KEYCODE_DPAD_RIGHT,
+            android.view.KeyEvent.KEYCODE_ENTER,
+            android.view.KeyEvent.KEYCODE_NUMPAD_ENTER,
+            android.view.KeyEvent.KEYCODE_DPAD_CENTER -> activatePcFocusItem()
+
+            android.view.KeyEvent.KEYCODE_E -> {
+                if (currentMode == 0 && pcFocusPosition in 0 until count) {
+                    onEditClick(null, pcFocusPosition)
+                    true
+                } else false
+            }
+
+            android.view.KeyEvent.KEYCODE_D,
+            android.view.KeyEvent.KEYCODE_FORWARD_DEL -> {
+                if (pcFocusPosition in 0 until count) {
+                    onDeleteClick(null, pcFocusPosition)
+                    true
+                } else false
+            }
+
+            android.view.KeyEvent.KEYCODE_Q,
+            android.view.KeyEvent.KEYCODE_DPAD_LEFT,
+            android.view.KeyEvent.KEYCODE_ESCAPE -> onBackPressed()
+
+            else -> super.onPcKeyDown(keyCode, event)
+        }
+    }
+
     override fun onReceivedGestureRight(): Boolean {
         onBackPressed()
         return true

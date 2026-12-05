@@ -82,6 +82,90 @@ class MailPage : TelnetPage(), ListAdapter, View.OnClickListener, SendMailPageLi
         return super.onBackPressed()
     }
 
+    /** PC 模式：上下捲動信件內容 (direction: -1 往上捲一頁, +1 往下捲一頁) */
+    private fun scrollMailPage(direction: Int): Boolean {
+        if (viewMode == ArticleViewMode.MODE_TEXT) {
+            val lv = listView ?: return false
+            val delta = (lv.height * 0.85f).toInt().coerceAtLeast(100) * direction
+            lv.smoothScrollBy(delta, 150)
+            return true
+        } else {
+            val sv = telnetViewBlock ?: return false
+            val delta = (sv.height * 0.85f).toInt().coerceAtLeast(100) * direction
+            sv.scrollByClamped(0, delta)
+            return true
+        }
+    }
+
+    override fun getPcShortcutHelpTitle(): String = "鍵盤操作說明 - 信件閱讀"
+
+    override fun getPcShortcutHelp(): List<Pair<String, String>> = listOf(
+        "[ / ↑ / p" to "前一封信件",
+        "] / ↓ / n" to "下一封信件",
+        "PgUp" to "內文往上捲動一頁",
+        "PgDn / 空白鍵" to "內文往下捲動一頁",
+        "y / R" to "回信",
+        "q / ← / Esc" to "返回信箱列表"
+    )
+
+    /** PC 鍵盤：讀信畫面熱鍵對應 */
+    override fun onPcKeyDown(keyCode: Int, event: android.view.KeyEvent): Boolean {
+        if (event.isCtrlPressed || event.isAltPressed || event.isMetaPressed) {
+            return super.onPcKeyDown(keyCode, event)
+        }
+
+        // 捲動內文（允許長按連發）：PgUp 往上捲、PgDn / Space 往下捲
+        when (keyCode) {
+            android.view.KeyEvent.KEYCODE_PAGE_UP -> return scrollMailPage(-1)
+            android.view.KeyEvent.KEYCODE_PAGE_DOWN,
+            android.view.KeyEvent.KEYCODE_SPACE -> return scrollMailPage(1)
+        }
+
+        if (event.repeatCount > 0) return true
+
+        // Shift 組合鍵：R 回信
+        if (event.isShiftPressed) {
+            return when (keyCode) {
+                android.view.KeyEvent.KEYCODE_R -> {
+                    onReplyButtonClicked()
+                    true
+                }
+                else -> false
+            }
+        }
+
+        return when (keyCode) {
+            // ([)(↑)(p) 前一封信件
+            android.view.KeyEvent.KEYCODE_LEFT_BRACKET,
+            android.view.KeyEvent.KEYCODE_DPAD_UP,
+            android.view.KeyEvent.KEYCODE_P -> {
+                onPageUpButtonClicked()
+                true
+            }
+
+            // (])(↓)(n) 下一封信件
+            android.view.KeyEvent.KEYCODE_RIGHT_BRACKET,
+            android.view.KeyEvent.KEYCODE_DPAD_DOWN,
+            android.view.KeyEvent.KEYCODE_N -> {
+                onPageDownButtonClicked()
+                true
+            }
+
+            // (y) 回信
+            android.view.KeyEvent.KEYCODE_Y -> {
+                onReplyButtonClicked()
+                true
+            }
+
+            // (q)(←)(Esc) 返回信箱
+            android.view.KeyEvent.KEYCODE_Q,
+            android.view.KeyEvent.KEYCODE_DPAD_LEFT,
+            android.view.KeyEvent.KEYCODE_ESCAPE -> onBackPressed()
+
+            else -> super.onPcKeyDown(keyCode, event)
+        }
+    }
+
     override fun onPageDidDisappear() {
         backButton = null
         pageUpButton = null

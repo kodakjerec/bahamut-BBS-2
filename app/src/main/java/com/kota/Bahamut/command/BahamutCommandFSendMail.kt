@@ -11,15 +11,19 @@ import com.kota.telnet.reference.TelnetKeyboard
 import com.kota.telnet.TelnetClient
 import com.kota.telnet.TelnetOutputBuilder.Companion.create
 
-class BahamutCommandFSendMail(var receiver: String) : TelnetCommand() {
+class BahamutCommandFSendMail(var receiver: String, var articleIndex: Int = 0) : TelnetCommand() {
     init {
         this.action = BahamutCommandDef.Companion.SEND_MAIL
     }
 
     override fun execute(telnetListPage: TelnetListPage) {
         if (receiver.isNotEmpty()) {
+            val builder = create()
+            if (articleIndex > 0) {
+                builder.pushString("$articleIndex\n")
+            }
             TelnetClient.myInstance!!.sendDataToServer(
-                create()
+                builder
                     .pushString("FA\n")
                     .pushKey(TelnetKeyboard.CTRL_Y)
                     .pushString(receiver + "\n")

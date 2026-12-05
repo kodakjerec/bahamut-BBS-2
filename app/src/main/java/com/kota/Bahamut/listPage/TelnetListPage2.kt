@@ -7,6 +7,7 @@ import android.widget.FrameLayout
 import androidx.recyclerview.widget.ItemTouchHelper
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
+import com.kota.Bahamut.PcModeDetector
 import com.kota.Bahamut.R
 import com.kota.asFramework.thread.ASCoroutine
 
@@ -119,6 +120,148 @@ abstract class TelnetListPage2 : TelnetListPage() {
             itemTouchHelper = ItemTouchHelper(defaultItemTouchHelperCallback)
         }
         itemTouchHelper?.attachToRecyclerView(recyclerView)
+
+        if (PcModeDetector.isPcMode) {
+            setupPcFocus(aRecyclerView)
+        }
+    }
+
+    // ---------------------------------------------------------------
+    // PC 模式：鍵盤焦點項目 (與 ASListView 行為一致，自行管理、不依賴系統 focus 搜尋)
+    // ---------------------------------------------------------------
+
+    private val pcFocusDrawable by lazy {
+        recyclerView?.context?.let {
+            androidx.core.content.ContextCompat.getDrawable(it, R.drawable.pc_focus_outline)?.mutate()
+        }
+    }
+
+    private fun setupPcFocus(rv: RecyclerView) {
+        rv.isFocusable = true
+        rv.isFocusableInTouchMode = true
+        // 項目本身不取得系統 focus (避免系統的 focused 底色)，由 RecyclerView 統一管理
+        rv.descendantFocusability = ViewGroup.FOCUS_BLOCK_DESCENDANTS
+        rv.addItemDecoration(object : RecyclerView.ItemDecoration() {
+            override fun onDrawOver(c: android.graphics.Canvas, parent: RecyclerView, state: RecyclerView.State) {
+                if (!parent.hasFocus() || pcFocusPosition < 0) return
+                val holder = parent.findViewHolderForAdapterPosition(pcFocusPosition) ?: return
+                val v = holder.itemView
+                pcFocusDrawable?.let {
+                    it.setBounds(v.left, v.top, v.right, v.bottom)
+                    it.draw(c)
+                }
+            }
+        })
+    }
+
+    override fun pcFocusAnchor(): android.view.View? = recyclerView ?: super.pcFocusAnchor()
+
+    private fun setPcFocus(position: Int) {
+        setPcFocusTarget(position)
+        recyclerView?.invalidate()
+    }
+
+    override fun applyPcFocus() {
+        val rv = recyclerView ?: return super.applyPcFocus()
+        val lm = rv.layoutManager as? LinearLayoutManager ?: return
+        if (!rv.isShown || count == 0 || rv.childCount == 0) return
+        val first = lm.findFirstVisibleItemPosition()
+        val last = lm.findLastVisibleItemPosition()
+        if (first < 0 || last < 0) return
+        val target = pcFocusPosition
+        val position = if (target in first..last) target else first + (last - first) / 2
+        setPcFocus(position)
+        rv.requestFocus()
+    }
+
+    private fun movePcFocus(rv: RecyclerView, lm: LinearLayoutManager, delta: Int) {
+        val first = lm.findFirstVisibleItemPosition()
+        val last = lm.findLastVisibleItemPosition()
+        if (first < 0 || last < 0 || count == 0) return
+        val current = pcFocusPosition
+        if (current < 0) {
+            setPcFocus(first + (last - first) / 2)
+            return
+        }
+        val next = (current.coerceIn(first, last) + delta).coerceIn(0, count - 1)
+        setPcFocus(next)
+        val view = lm.findViewByPosition(next)
+        if (view != null) {
+            if (view.top < rv.paddingTop) {
+                rv.smoothScrollBy(0, view.top - rv.paddingTop)
+            } else if (view.bottom > rv.height - rv.paddingBottom) {
+                rv.smoothScrollBy(0, view.bottom - (rv.height - rv.paddingBottom))
+            }
+        } else {
+            // 大幅跳動 (PageUp/PageDown)：置中顯示
+            lm.scrollToPositionWithOffset(next, rv.height / 2)
+        }
+    }
+
+    /** PC 模式：相對移動清單焦點項目 */
+    protected fun movePcFocusBy(delta: Int): Boolean {
+        val rv = recyclerView ?: return false
+        val lm = rv.layoutManager as? LinearLayoutManager ?: return false
+        if (count == 0) return false
+        if (!rv.isFocused) rv.requestFocus()
+        movePcFocus(rv, lm, delta)
+        return true
+    }
+
+    /** PC 模式：翻頁移動清單焦點項目 (direction: -1 上一頁, +1 下一頁) */
+    protected fun movePcFocusPage(direction: Int): Boolean {
+        val rv = recyclerView ?: return false
+        val lm = rv.layoutManager as? LinearLayoutManager ?: return false
+        if (count == 0) return false
+        if (!rv.isFocused) rv.requestFocus()
+        val page = (lm.findLastVisibleItemPosition() - lm.findFirstVisibleItemPosition()).coerceAtLeast(1)
+        movePcFocus(rv, lm, direction * page)
+        return true
+    }
+
+    /** PC 模式：開啟目前焦點項目 */
+    protected fun activatePcFocusItem(): Boolean {
+        val rv = recyclerView ?: return false
+        val lm = rv.layoutManager as? LinearLayoutManager ?: return false
+        if (count == 0) return false
+        val position = pcFocusPosition
+        val view = lm.findViewByPosition(position)
+        if (position in 0 until count && view != null) {
+            onItemClick(null, view, position, getItemId(position))
+            return true
+        }
+        return false
+    }
+
+    /** PC 模式：直接跳轉並聚焦至指定項目 (0-based) */
+    protected fun jumpToPcIndex(index: Int): Boolean {
+        val rv = recyclerView ?: return false
+        val lm = rv.layoutManager as? LinearLayoutManager ?: return false
+        if (count == 0) return false
+        val target = index.coerceIn(0, count - 1)
+        setPcFocus(target)
+        if (!rv.isFocused) rv.requestFocus()
+        lm.scrollToPositionWithOffset(target, rv.height / 2)
+        return true
+    }
+
+    /** PC 鍵盤：焦點在列表上時，上下鍵移動、Enter 開啟項目 */
+    override fun onPcKeyDown(keyCode: Int, event: android.view.KeyEvent): Boolean {
+        val rv = recyclerView
+        if (rv != null && rv.isFocused && count > 0) {
+            when (keyCode) {
+                android.view.KeyEvent.KEYCODE_DPAD_UP -> return movePcFocusBy(-1)
+                android.view.KeyEvent.KEYCODE_DPAD_DOWN -> return movePcFocusBy(1)
+                android.view.KeyEvent.KEYCODE_PAGE_UP -> return movePcFocusPage(-1)
+                android.view.KeyEvent.KEYCODE_PAGE_DOWN -> return movePcFocusPage(1)
+                android.view.KeyEvent.KEYCODE_ENTER,
+                android.view.KeyEvent.KEYCODE_NUMPAD_ENTER,
+                android.view.KeyEvent.KEYCODE_DPAD_CENTER -> {
+                    if (activatePcFocusItem()) return true
+                }
+            }
+        }
+        return super.onPcKeyDown(keyCode, event)
     }
 
     /**
@@ -131,6 +274,7 @@ abstract class TelnetListPage2 : TelnetListPage() {
                 if (targetIndex in 0 until count) {
                     recyclerView?.scrollToPosition(targetIndex)
                 }
+                schedulePcFocus()
             }
         }
         // 同時相容舊有 listView 呼叫

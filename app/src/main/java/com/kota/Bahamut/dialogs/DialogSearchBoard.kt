@@ -39,4 +39,32 @@ class DialogSearchBoard : ASDialog(), View.OnClickListener {
     fun setListener(listener: DialogSearchBoardListener?) {
         this.dialogSearchBoardListener = listener
     }
+
+    override fun show() {
+        super.show()
+        if (com.kota.Bahamut.PcModeDetector.isPcMode) {
+            this.keywordLabel.requestFocus()
+        }
+    }
+
+    /** PC 模式：Enter 直接送出搜尋，Esc 取消 */
+    override fun dispatchKeyEvent(event: android.view.KeyEvent): Boolean {
+        if (com.kota.Bahamut.PcModeDetector.isPcMode &&
+            event.action == android.view.KeyEvent.ACTION_DOWN &&
+            event.repeatCount == 0
+        ) {
+            when (event.keyCode) {
+                android.view.KeyEvent.KEYCODE_ENTER,
+                android.view.KeyEvent.KEYCODE_NUMPAD_ENTER -> {
+                    onClick(this.searchButton)
+                    return true
+                }
+                android.view.KeyEvent.KEYCODE_ESCAPE -> {
+                    dismiss()
+                    return true
+                }
+            }
+        }
+        return super.dispatchKeyEvent(event)
+    }
 }

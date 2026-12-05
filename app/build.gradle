@@ -1,6 +1,5 @@
 plugins {
     id 'com.android.application'
-    id 'org.jetbrains.kotlin.android'
 }
 
 android {
@@ -19,9 +18,6 @@ android {
         debug {
             applicationIdSuffix ".debug"
             versionNameSuffix "-debug"
-            minifyEnabled true       // 開啟 R8 程式碼縮減、混淆與最佳化
-            shrinkResources true     // 開啟未使用的資源縮減
-            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
         }
         release {
             minifyEnabled true       // 開啟 R8 程式碼縮減、混淆與最佳化
@@ -33,15 +29,11 @@ android {
         sourceCompatibility JavaVersion.VERSION_17
         targetCompatibility JavaVersion.VERSION_17
     }
-    kotlinOptions {
-        jvmTarget = '17'
-    }
 
     buildFeatures {
         buildConfig true
         viewBinding true
     }
-    buildToolsVersion '35.0.0'
     ndkVersion '28.0.12674087 rc2'
 }
 

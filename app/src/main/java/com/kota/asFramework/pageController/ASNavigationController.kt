@@ -114,6 +114,8 @@ open class ASNavigationController : Activity() {
 
     // android.app.Activity
     public override fun onCreate(savedInstanceState: Bundle?) {
+        // 不依賴 Application 啟動：Activity 建立時一定先初始化 PC 模式偵測
+        com.kota.Bahamut.PcModeDetector.init(this)
         // 初始化基本設定，供 ThemeStore 與 AppCompatDelegate 使用
         UserSettings(this)
         upgrade(this)
@@ -156,12 +158,74 @@ open class ASNavigationController : Activity() {
         this.rootView = ASNavigationControllerView(this)
         this.rootView?.setPageController(this)
         setContentView(this.rootView)
+        if (com.kota.Bahamut.PcModeDetector.isPcMode) {
+            setupPcFocusOutline()
+        }
 
 
         // 設定 WindowInsets 處理
         setupWindowInsets()
 
         onControllerDidLoad()
+    }
+
+    /** PC 模式：在視窗最頂層疊加繪製焦點外框，適用於所有按鈕與底部工具列元件 */
+    private fun setupPcFocusOutline() {
+        attachPcFocusOutline(window)
+    }
+
+    private fun isSelfDrawnFocusList(view: View): Boolean {
+        return view is android.widget.AbsListView || view is androidx.recyclerview.widget.RecyclerView
+    }
+
+    /** 取得目前畫面上第一個可見的清單 */
+    private fun findVisibleListView(view: View): View? {
+        if (isSelfDrawnFocusList(view) && view.isShown && view.width > 0) return view
+        if (view is ViewGroup) {
+            for (i in 0 until view.childCount) {
+                findVisibleListView(view.getChildAt(i))?.let { return it }
+            }
+        }
+        return null
+    }
+
+    /** PC 模式：在 View 消費事件前，先讓最上層頁面處理鍵盤對應 */
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        if (com.kota.Bahamut.PcModeDetector.isPcMode &&
+            event.action == KeyEvent.ACTION_DOWN
+        ) {
+            // F1 或 Alt+/：開啟目前頁面的 PC 鍵盤操作說明小視窗
+            if (event.repeatCount == 0 &&
+                (event.keyCode == KeyEvent.KEYCODE_F1 ||
+                    (event.isAltPressed && event.keyCode == KeyEvent.KEYCODE_SLASH))
+            ) {
+                val page = this.topController
+                if (page != null) {
+                    com.kota.Bahamut.dialogs.DialogPcShortcutHelp(
+                        page.getPcShortcutHelpTitle(),
+                        page.getPcShortcutHelp()
+                    ).scheduleDismissOnPageDisappear(page).show()
+                    return true
+                }
+            }
+            // 上下鍵但目前沒有 focus：先把 focus 交給畫面上的清單
+            if ((event.keyCode == KeyEvent.KEYCODE_DPAD_UP || event.keyCode == KeyEvent.KEYCODE_DPAD_DOWN) &&
+                currentFocus == null
+            ) {
+                findVisibleListView(window.decorView)?.requestFocus()
+            }
+            val isRepeatableNavKey = event.keyCode == KeyEvent.KEYCODE_DPAD_UP ||
+                event.keyCode == KeyEvent.KEYCODE_DPAD_DOWN ||
+                event.keyCode == KeyEvent.KEYCODE_PAGE_UP ||
+                event.keyCode == KeyEvent.KEYCODE_PAGE_DOWN
+            if (event.repeatCount == 0 || isRepeatableNavKey) {
+                val page = this.topController
+                if (page != null && page.onPcKeyDown(event.keyCode, event)) {
+                    return true
+                }
+            }
+        }
+        return super.dispatchKeyEvent(event)
     }
 
     // android.app.Activity, android.view.KeyEvent.Callback
@@ -751,6 +815,94 @@ open class ASNavigationController : Activity() {
     }
 
     companion object {
+        private val PC_FOCUS_MARK = Any()
+        private val PC_OVERLAY_ATTACHED = Any()
+
+        /** PC 模式專用：疊在視窗最上層繪製目前焦點元件的外框 (不改動元件本身 foreground/background) */
+        private class PcFocusOverlayView(context: Context) : View(context) {
+            var targetView: View? = null
+            private val outline = androidx.core.content.ContextCompat.getDrawable(context, R.drawable.pc_focus_outline)
+            private val targetLoc = IntArray(2)
+            private val overlayLoc = IntArray(2)
+
+            init {
+                isClickable = false
+                isFocusable = false
+                importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO
+            }
+
+            override fun onDraw(canvas: android.graphics.Canvas) {
+                val target = targetView ?: return
+                val drawable = outline ?: return
+                if (!target.isAttachedToWindow || !target.isShown || target.width <= 0 || target.height <= 0) return
+                target.getLocationInWindow(targetLoc)
+                getLocationInWindow(overlayLoc)
+                val left = targetLoc[0] - overlayLoc[0]
+                val top = targetLoc[1] - overlayLoc[1]
+                drawable.setBounds(left, top, left + target.width, top + target.height)
+                drawable.draw(canvas)
+            }
+        }
+
+        /**
+         * PC 模式：為指定 Window (Activity 或 ASDialog) 掛載共用焦點外框疊層。
+         * 重複呼叫會自動忽略。
+         */
+        fun attachPcFocusOutline(window: android.view.Window?) {
+            if (!com.kota.Bahamut.PcModeDetector.isPcMode) return
+            val decor = window?.decorView as? ViewGroup ?: return
+            if (decor.getTag(R.id.pc_focus_prev_foreground) === PC_OVERLAY_ATTACHED) return
+            decor.setTag(R.id.pc_focus_prev_foreground, PC_OVERLAY_ATTACHED)
+
+            val overlay = PcFocusOverlayView(decor.context)
+            decor.addView(
+                overlay,
+                ViewGroup.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.MATCH_PARENT
+                )
+            )
+            // 若視窗開啟當下已有焦點元件，立即繪製外框
+            val initialFocus = decor.findFocus()
+            if (initialFocus != null &&
+                initialFocus !is android.widget.AbsListView &&
+                initialFocus !is androidx.recyclerview.widget.RecyclerView
+            ) {
+                overlay.targetView = initialFocus
+                overlay.invalidate()
+            }
+            val vto = decor.viewTreeObserver
+            vto.addOnGlobalFocusChangeListener { oldFocus, newFocus ->
+                if (oldFocus != null && oldFocus.getTag(R.id.pc_focus_prev_foreground) === PC_FOCUS_MARK) {
+                    oldFocus.isFocusableInTouchMode = false
+                    oldFocus.setTag(R.id.pc_focus_prev_foreground, null)
+                }
+                val isList = newFocus is android.widget.AbsListView || newFocus is androidx.recyclerview.widget.RecyclerView
+                overlay.targetView = if (newFocus != null && !isList) newFocus else null
+                overlay.invalidate()
+            }
+            vto.addOnGlobalLayoutListener {
+                if (overlay.targetView != null) overlay.invalidate()
+            }
+            vto.addOnScrollChangedListener {
+                if (overlay.targetView != null) overlay.invalidate()
+            }
+        }
+
+        /**
+         * PC 模式：確保指定按鈕或元件能成功取得鍵盤焦點（即使目前處於 touch mode）。
+         * 若原本 isFocusableInTouchMode 為 false，會暫時開啟並在失去焦點時自動還原，不影響滑鼠單擊。
+         */
+        fun requestPcFocus(view: View?) {
+            if (view == null || !com.kota.Bahamut.PcModeDetector.isPcMode) return
+            if (!view.isFocusable) view.isFocusable = true
+            if (view.requestFocusFromTouch()) return
+            if (!view.isFocusableInTouchMode) {
+                view.isFocusableInTouchMode = true
+                view.setTag(R.id.pc_focus_prev_foreground, PC_FOCUS_MARK)
+            }
+            view.requestFocus()
+        }
         var currentController: ASNavigationController? = null
             private set
 

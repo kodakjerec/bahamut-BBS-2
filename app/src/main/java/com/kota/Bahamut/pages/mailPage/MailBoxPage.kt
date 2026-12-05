@@ -25,6 +25,7 @@ import com.kota.Bahamut.pages.model.MailBoxPageHandler
 import com.kota.Bahamut.pages.model.MailBoxPageItem
 import com.kota.Bahamut.service.CommonFunctions.getContextString
 import com.kota.asFramework.dialog.ASAlertDialog
+import com.kota.asFramework.ui.ASListView
 import com.kota.asFramework.ui.ASToast.showShortToast
 import com.kota.telnet.TelnetOutputBuilder.Companion.create
 import com.kota.telnet.logic.ItemUtils
@@ -88,6 +89,136 @@ class MailBoxPage : TelnetListPage(), ListAdapter, DialogSearchArticleListener,
         return true
     }
 
+    /** PC 模式：回覆目前焦點信件 */
+    private fun replyFocusedMail(): Boolean {
+        val pos = pcFocusPosition
+        if (pos !in 0 until count) return false
+        val item = getItem(pos) as? MailBoxPageItem ?: return false
+        if (item.isDeleted) return false
+        val sendMailPage = SendMailPage()
+        sendMailPage.setListener(this)
+        navigationController.pushViewController(sendMailPage)
+        item.author?.trim()?.let { if (it.isNotEmpty()) sendMailPage.setReceiver(it) }
+        val rawTitle = item.title?.trim() ?: ""
+        if (rawTitle.isNotEmpty()) {
+            val replyTitle = if (rawTitle.startsWith("Re:", ignoreCase = true)) rawTitle else "Re: $rawTitle"
+            sendMailPage.setPostTitle(replyTitle)
+        }
+        return true
+    }
+
+    override fun getPcShortcutHelpTitle(): String = "鍵盤操作說明 - 我的信箱"
+
+    override fun getPcShortcutHelp(): List<Pair<String, String>> = listOf(
+        "p / ↑" to "前一封信件",
+        "n / ↓" to "下一封信件",
+        "P / PgUp" to "前一頁",
+        "N / PgDn" to "下一頁",
+        "1~9" to "輸入編號跳至該信件",
+        "End / $" to "跳到最後一筆",
+        "r / → / Enter" to "讀信",
+        "y / R" to "回信",
+        "d" to "刪除信件",
+        "q / ← / Esc" to "返回主選單"
+    )
+
+    /** PC 鍵盤：電子信箱操作熱鍵對應 */
+    override fun onPcKeyDown(keyCode: Int, event: android.view.KeyEvent): Boolean {
+        if (event.isCtrlPressed || event.isAltPressed || event.isMetaPressed) {
+            return super.onPcKeyDown(keyCode, event)
+        }
+        val asListView = listView as? ASListView
+
+        // Shift 組合鍵：P 前一頁、N 下一頁、$ (Shift+4) 最後一筆、R 回信
+        if (event.isShiftPressed) {
+            return when (keyCode) {
+                android.view.KeyEvent.KEYCODE_P -> asListView?.movePcFocusPage(-1) ?: false
+                android.view.KeyEvent.KEYCODE_N -> asListView?.movePcFocusPage(1) ?: false
+                android.view.KeyEvent.KEYCODE_4 -> {
+                    if (count > 0) {
+                        setPcFocusTarget(count - 1)
+                        setManualLoadPage()
+                        moveToLastPosition()
+                        true
+                    } else false
+                }
+                android.view.KeyEvent.KEYCODE_R -> replyFocusedMail()
+                else -> false
+            }
+        }
+
+        // 數字鍵 1~9：跳到第 ## 筆信件
+        val digit: String? = when (keyCode) {
+            android.view.KeyEvent.KEYCODE_1, android.view.KeyEvent.KEYCODE_NUMPAD_1 -> "1"
+            android.view.KeyEvent.KEYCODE_2, android.view.KeyEvent.KEYCODE_NUMPAD_2 -> "2"
+            android.view.KeyEvent.KEYCODE_3, android.view.KeyEvent.KEYCODE_NUMPAD_3 -> "3"
+            android.view.KeyEvent.KEYCODE_4, android.view.KeyEvent.KEYCODE_NUMPAD_4 -> "4"
+            android.view.KeyEvent.KEYCODE_5, android.view.KeyEvent.KEYCODE_NUMPAD_5 -> "5"
+            android.view.KeyEvent.KEYCODE_6, android.view.KeyEvent.KEYCODE_NUMPAD_6 -> "6"
+            android.view.KeyEvent.KEYCODE_7, android.view.KeyEvent.KEYCODE_NUMPAD_7 -> "7"
+            android.view.KeyEvent.KEYCODE_8, android.view.KeyEvent.KEYCODE_NUMPAD_8 -> "8"
+            android.view.KeyEvent.KEYCODE_9, android.view.KeyEvent.KEYCODE_NUMPAD_9 -> "9"
+            else -> null
+        }
+        if (digit != null) {
+            val dialog = DialogSelectArticle()
+            dialog.setListener(this)
+            dialog.setInitialInput(digit)
+            dialog.show()
+            return true
+        }
+
+        return when (keyCode) {
+            // (p)(↑) 前一封信件
+            android.view.KeyEvent.KEYCODE_P,
+            android.view.KeyEvent.KEYCODE_DPAD_UP -> asListView?.movePcFocusBy(-1) ?: false
+
+            // (n)(↓) 下一封信件
+            android.view.KeyEvent.KEYCODE_N,
+            android.view.KeyEvent.KEYCODE_DPAD_DOWN -> asListView?.movePcFocusBy(1) ?: false
+
+            // (PgUp) 前一頁、(PgDn) 下一頁
+            android.view.KeyEvent.KEYCODE_PAGE_UP -> asListView?.movePcFocusPage(-1) ?: false
+            android.view.KeyEvent.KEYCODE_PAGE_DOWN -> asListView?.movePcFocusPage(1) ?: false
+
+            // (End) 跳到最後一筆
+            android.view.KeyEvent.KEYCODE_MOVE_END -> {
+                if (count > 0) {
+                    setPcFocusTarget(count - 1)
+                    setManualLoadPage()
+                    moveToLastPosition()
+                    true
+                } else false
+            }
+
+            // (r)(→)(Enter) 讀信
+            android.view.KeyEvent.KEYCODE_R,
+            android.view.KeyEvent.KEYCODE_DPAD_RIGHT,
+            android.view.KeyEvent.KEYCODE_ENTER,
+            android.view.KeyEvent.KEYCODE_NUMPAD_ENTER,
+            android.view.KeyEvent.KEYCODE_DPAD_CENTER -> asListView?.activatePcFocusItem() ?: false
+
+            // (y) 回信
+            android.view.KeyEvent.KEYCODE_Y -> replyFocusedMail()
+
+            // (d) 殺掉此信
+            android.view.KeyEvent.KEYCODE_D -> {
+                val pos = pcFocusPosition
+                if (pos in 0 until count && isItemCanLoadAtIndex(pos)) {
+                    onDeleteArticle(null, pos + 1)
+                    true
+                } else false
+            }
+
+            // (q)(←)(Esc) 返回主選單
+            android.view.KeyEvent.KEYCODE_Q,
+            android.view.KeyEvent.KEYCODE_DPAD_LEFT,
+            android.view.KeyEvent.KEYCODE_ESCAPE -> onBackPressed()
+
+            else -> super.onPcKeyDown(keyCode, event)
+        }
+    }
+
     override fun onListViewItemLongClicked(itemView: View?, index: Int): Boolean {
         if (isItemCanLoadAtIndex(index)) {
             onDeleteArticle(itemView, index + 1)
@@ -124,6 +255,7 @@ class MailBoxPage : TelnetListPage(), ListAdapter, DialogSearchArticleListener,
             Log.e(javaClass.simpleName, (if (e.message != null) e.message else "")!!)
         }
         if (itemIndex >= 0) {
+            setPcFocusTarget(itemIndex)
             setListViewSelection(itemIndex)
         }
     }

@@ -75,6 +75,13 @@ class DialogShortenImage : AppCompatActivity(), OnClickListener {
         }
     }
 
+    override fun dispatchKeyEvent(event: android.view.KeyEvent): Boolean {
+        if (com.kota.asFramework.dialog.ASDialog.handlePcDialogKeyEvent(window, event) { finish() }) {
+            return true
+        }
+        return super.dispatchKeyEvent(event)
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         setTheme(ThemeStore.getDialogThemeResId())
         super.onCreate(savedInstanceState)
@@ -85,6 +92,7 @@ class DialogShortenImage : AppCompatActivity(), OnClickListener {
         val layoutId = R.layout.dialog_shorten_image
         requestWindowFeature(1)
         setContentView(layoutId)
+        com.kota.asFramework.dialog.ASDialog.attachPcDialogSupport(window)
         window?.setBackgroundDrawable(null)
         mainLayout = findViewById(R.id.dialog_shorten_image_layout)
         mainLayout.setOnClickListener { _ -> closeProcessingDialog() }

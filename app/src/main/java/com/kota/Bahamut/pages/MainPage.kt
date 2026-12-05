@@ -191,6 +191,37 @@ class MainPage : TelnetPage() {
         return true
     }
 
+    override fun getPcShortcutHelpTitle(): String = "鍵盤操作說明 - 主功能表"
+
+    override fun getPcShortcutHelp(): List<Pair<String, String>> = listOf(
+        "B" to "聚焦 佈告討論區",
+        "C" to "聚焦 分組討論區",
+        "F" to "聚焦 我的最愛",
+        "M" to "聚焦 信箱",
+        "U" to "聚焦 設定",
+        "G" to "聚焦 登出",
+        "Enter / 空白鍵" to "進入焦點項目"
+    )
+
+    /** PC 鍵盤: 依 BBS 主功能表熱鍵 (B/C/F/M/U/G) 立即將焦點移至對應按鈕 */
+    override fun onPcKeyDown(keyCode: Int, event: android.view.KeyEvent): Boolean {
+        if (event.isCtrlPressed || event.isAltPressed || event.isMetaPressed) {
+            return false
+        }
+        val targetId = when (keyCode) {
+            android.view.KeyEvent.KEYCODE_B -> R.id.Main_BoardsButton          // (B)oards 佈告討論區
+            android.view.KeyEvent.KEYCODE_C -> R.id.Main_ClassButton           // (C)lass 分組討論區
+            android.view.KeyEvent.KEYCODE_F -> R.id.Main_FavoriteButton        // (F)avorite 我的最愛
+            android.view.KeyEvent.KEYCODE_M -> R.id.Main_MailButton            // (M)ail 私人信件區
+            android.view.KeyEvent.KEYCODE_U -> R.id.Main_SystemSettingsButton  // (U)ser 個人設定區
+            android.view.KeyEvent.KEYCODE_G -> R.id.Main_LogoutButton          // (G)oodbye 登出
+            else -> return false
+        }
+        val targetView = mainLayout?.findViewById<View>(targetId) ?: return false
+        com.kota.asFramework.pageController.ASNavigationController.requestPcFocus(targetView)
+        return true
+    }
+
     /** 給其他頁面呼叫訊息  */
     fun onProcessHotMessage() {
         if (this.saveHotMessageDialog == null) {

@@ -46,7 +46,53 @@ abstract class TelnetListPage : TelnetPage(), ListAdapter, OnItemClickListener,
             listView!!.onItemClickListener = this
             listView!!.onItemLongClickListener = this
             listView!!.adapter = this
+            (listView as? com.kota.asFramework.ui.ASListView)?.let {
+                it.pcFocusEnabled = true
+                it.pcFocusListener = { position -> pcFocusPosition = position }
+            }
         }
+    }
+
+    /** PC 模式：最後焦點 (上次瀏覽) 的項目位置，-1 代表無紀錄 */
+    var pcFocusPosition: Int = -1
+        private set
+
+    /** 指定下次要聚焦的項目 (例如以搜尋/選擇文章編號指定) */
+    fun setPcFocusTarget(position: Int) {
+        pcFocusPosition = position
+    }
+
+    private val pcFocusRunnable = Runnable { applyPcFocus() }
+
+    /** PC 模式：稍後 (等列表捲動/載入穩定) 將焦點放到列表上 */
+    fun schedulePcFocus() {
+        if (!com.kota.Bahamut.PcModeDetector.isPcMode) return
+        val anchor = pcFocusAnchor() ?: return
+        anchor.removeCallbacks(pcFocusRunnable)
+        anchor.postDelayed(pcFocusRunnable, 250L)
+    }
+
+    /** PC 模式：用來排程焦點工作的 View (ListView 或 RecyclerView) */
+    protected open fun pcFocusAnchor(): View? = listView
+
+    /**
+     * 有紀錄且在畫面上 -> 聚焦該項目；否則聚焦畫面列表中間。
+     */
+    protected open fun applyPcFocus() {
+        val lv = listView as? com.kota.asFramework.ui.ASListView ?: return
+        if (!lv.isShown || lv.count == 0 || lv.childCount == 0) return
+        val first = lv.firstVisiblePosition
+        val last = lv.lastVisiblePosition
+        val target = pcFocusPosition
+        val position = if (target in first..last) target else lv.visibleCenterPosition()
+        if (position < 0) return
+        lv.setPcFocus(position)
+        lv.requestFocus()
+    }
+
+    override fun onPageDidAppear() {
+        super.onPageDidAppear()
+        schedulePcFocus()
     }
     private var isListLoaded = false // 是否已經載入過列表
     private var lastLoadTime: Long = 0
@@ -191,6 +237,7 @@ abstract class TelnetListPage : TelnetPage(), ListAdapter, OnItemClickListener,
         lastLoadTime = 0L
         lastSendTime = 0L
         listName = ""
+        pcFocusPosition = -1
     }
 
     open fun setListViewSelection(selection: Int) {
@@ -201,6 +248,7 @@ abstract class TelnetListPage : TelnetPage(), ListAdapter, OnItemClickListener,
                 } else {
                     this@TelnetListPage.listView?.setSelection(selection)
                 }
+                schedulePcFocus()
             }
         }
     }
@@ -614,6 +662,7 @@ abstract class TelnetListPage : TelnetPage(), ListAdapter, OnItemClickListener,
     }
 
     override fun onItemClick(parentView: AdapterView<*>?, itemView: View?, index: Int, id: Long) {
+        if (com.kota.Bahamut.PcModeDetector.isPcMode) pcFocusPosition = index
         loadItemAtIndex(index)
     }
 
