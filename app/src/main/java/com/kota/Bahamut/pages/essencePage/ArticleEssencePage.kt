@@ -246,7 +246,7 @@ class ArticleEssencePage() : TelnetPage(), View.OnClickListener, SendMailPageLis
         "PgUp" to "內文往上捲動一頁",
         "PgDn / 空白鍵" to "內文往下捲動一頁",
         "Alt+1" to "切換文字／Telnet 模式",
-        "Alt+M" to "開啟文章選單",
+        "F2" to "開啟文章選單",
         "q / ← / Esc" to "返回精華區列表"
     )
 
@@ -256,15 +256,18 @@ class ArticleEssencePage() : TelnetPage(), View.OnClickListener, SendMailPageLis
             return super.onPcKeyDown(keyCode, event)
         }
 
+        if (!event.isAltPressed && !event.isShiftPressed && event.repeatCount == 0 &&
+            keyCode == android.view.KeyEvent.KEYCODE_F2
+        ) {
+            onMenuClicked()
+            return true
+        }
+
         if (event.isAltPressed && !event.isShiftPressed && event.repeatCount == 0) {
             return when (keyCode) {
                 android.view.KeyEvent.KEYCODE_1,
                 android.view.KeyEvent.KEYCODE_NUMPAD_1 -> {
                     reloadViewMode()
-                    true
-                }
-                android.view.KeyEvent.KEYCODE_M -> {
-                    onMenuClicked()
                     true
                 }
                 else -> false

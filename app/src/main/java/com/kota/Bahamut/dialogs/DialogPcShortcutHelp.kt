@@ -36,10 +36,10 @@ class DialogPcShortcutHelp(
 
         val listContainer = findViewById<LinearLayout>(R.id.pc_help_list)
         val density = context.resources.displayMetrics.density
-        val rowPaddingV = (6 * density).toInt()
+        val rowPaddingV = (3 * density).toInt()
         val colGap = (14 * density).toInt()
-        val keyGap = (10 * density).toInt()
-        val textSizeSp = 32f
+        val keyGap = (8 * density).toInt()
+        val textSizeSp = 22f
         val keyColor = resolveThemeColor(R.attr.bahamut_boardItemStatusColor)
         val descColor = resolveThemeColor(R.attr.bahamut_defaultTextColor)
         val dividerColor = resolveThemeColor(R.attr.bahamut_dividerColor)

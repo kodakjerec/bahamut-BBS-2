@@ -407,7 +407,7 @@ open class BookmarkManagePage(
             add("e / Alt+E" to "修改焦點書籤")
         }
         add("d / Del" to "刪除焦點項目")
-        add("Alt+M" to "開啟右上角選單")
+        add("F2" to "開啟右上角選單")
         add("Alt+1 / Alt+2" to "切換「書籤」／「紀錄」分頁")
         add("q / ← / Esc" to "返回看板")
     }
@@ -418,13 +418,17 @@ open class BookmarkManagePage(
             return super.onPcKeyDown(keyCode, event)
         }
 
-        // Alt 組合鍵：切換分頁、選單與修改
+        // F2：開啟右上角選單
+        if (!event.isAltPressed && !event.isShiftPressed &&
+            keyCode == android.view.KeyEvent.KEYCODE_F2
+        ) {
+            showMenu()
+            return true
+        }
+
+        // Alt 組合鍵：切換分頁與修改
         if (event.isAltPressed && !event.isShiftPressed) {
             return when (keyCode) {
-                android.view.KeyEvent.KEYCODE_M -> {
-                    showMenu()
-                    true
-                }
                 android.view.KeyEvent.KEYCODE_1,
                 android.view.KeyEvent.KEYCODE_NUMPAD_1 -> {
                     bookmarkButton.performClick()

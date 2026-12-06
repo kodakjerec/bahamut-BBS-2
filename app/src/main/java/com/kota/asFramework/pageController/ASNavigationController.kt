@@ -191,37 +191,43 @@ open class ASNavigationController : Activity() {
 
     /** PC 模式：在 View 消費事件前，先讓最上層頁面處理鍵盤對應 */
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
-        if (com.kota.Bahamut.PcModeDetector.isPcMode &&
-            event.action == KeyEvent.ACTION_DOWN
-        ) {
-            // F1 或 Alt+/：開啟目前頁面的 PC 鍵盤操作說明小視窗
-            if (event.repeatCount == 0 &&
-                (event.keyCode == KeyEvent.KEYCODE_F1 ||
-                    (event.isAltPressed && event.keyCode == KeyEvent.KEYCODE_SLASH))
-            ) {
-                val page = this.topController
-                if (page != null) {
-                    com.kota.Bahamut.dialogs.DialogPcShortcutHelp(
-                        page.getPcShortcutHelpTitle(),
-                        page.getPcShortcutHelp()
-                    ).scheduleDismissOnPageDisappear(page).show()
-                    return true
+        if (com.kota.Bahamut.PcModeDetector.isPcMode) {
+            // 若該鍵於 ACTION_DOWN 已被 PC 熱鍵消費，連同 ACTION_UP 一併消費，避免系統發出無效組合鍵提示音
+            if (event.action == KeyEvent.ACTION_UP && consumePendingPcKeyUp(event.keyCode)) {
+                return true
+            }
+            if (event.action == KeyEvent.ACTION_DOWN) {
+                // F1 或 Alt+/：開啟目前頁面的 PC 鍵盤操作說明小視窗
+                if (event.repeatCount == 0 &&
+                    (event.keyCode == KeyEvent.KEYCODE_F1 ||
+                        (event.isAltPressed && event.keyCode == KeyEvent.KEYCODE_SLASH))
+                ) {
+                    val page = this.topController
+                    if (page != null) {
+                        markPcKeyDownConsumed(event.keyCode)
+                        com.kota.Bahamut.dialogs.DialogPcShortcutHelp(
+                            page.getPcShortcutHelpTitle(),
+                            page.getPcShortcutHelp()
+                        ).scheduleDismissOnPageDisappear(page).show()
+                        return true
+                    }
                 }
-            }
-            // 上下鍵但目前沒有 focus：先把 focus 交給畫面上的清單
-            if ((event.keyCode == KeyEvent.KEYCODE_DPAD_UP || event.keyCode == KeyEvent.KEYCODE_DPAD_DOWN) &&
-                currentFocus == null
-            ) {
-                findVisibleListView(window.decorView)?.requestFocus()
-            }
-            val isRepeatableNavKey = event.keyCode == KeyEvent.KEYCODE_DPAD_UP ||
-                event.keyCode == KeyEvent.KEYCODE_DPAD_DOWN ||
-                event.keyCode == KeyEvent.KEYCODE_PAGE_UP ||
-                event.keyCode == KeyEvent.KEYCODE_PAGE_DOWN
-            if (event.repeatCount == 0 || isRepeatableNavKey) {
-                val page = this.topController
-                if (page != null && page.onPcKeyDown(event.keyCode, event)) {
-                    return true
+                // 上下鍵但目前沒有 focus：先把 focus 交給畫面上的清單
+                if ((event.keyCode == KeyEvent.KEYCODE_DPAD_UP || event.keyCode == KeyEvent.KEYCODE_DPAD_DOWN) &&
+                    currentFocus == null
+                ) {
+                    findVisibleListView(window.decorView)?.requestFocus()
+                }
+                val isRepeatableNavKey = event.keyCode == KeyEvent.KEYCODE_DPAD_UP ||
+                    event.keyCode == KeyEvent.KEYCODE_DPAD_DOWN ||
+                    event.keyCode == KeyEvent.KEYCODE_PAGE_UP ||
+                    event.keyCode == KeyEvent.KEYCODE_PAGE_DOWN
+                if (event.repeatCount == 0 || isRepeatableNavKey) {
+                    val page = this.topController
+                    if (page != null && page.onPcKeyDown(event.keyCode, event)) {
+                        markPcKeyDownConsumed(event.keyCode)
+                        return true
+                    }
                 }
             }
         }
@@ -817,36 +823,21 @@ open class ASNavigationController : Activity() {
     companion object {
         private val PC_FOCUS_MARK = Any()
         private val PC_OVERLAY_ATTACHED = Any()
+        private val consumedPcKeyCodes = HashSet<Int>()
 
-        /** PC 模式專用：疊在視窗最上層繪製目前焦點元件的外框 (不改動元件本身 foreground/background) */
-        private class PcFocusOverlayView(context: Context) : View(context) {
-            var targetView: View? = null
-            private val outline = androidx.core.content.ContextCompat.getDrawable(context, R.drawable.pc_focus_outline)
-            private val targetLoc = IntArray(2)
-            private val overlayLoc = IntArray(2)
+        /** 標記某按鍵的 ACTION_DOWN 已被 PC 熱鍵消費，讓對應 ACTION_UP 一併被吸收 */
+        fun markPcKeyDownConsumed(keyCode: Int) {
+            consumedPcKeyCodes.add(keyCode)
+        }
 
-            init {
-                isClickable = false
-                isFocusable = false
-                importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO
-            }
-
-            override fun onDraw(canvas: android.graphics.Canvas) {
-                val target = targetView ?: return
-                val drawable = outline ?: return
-                if (!target.isAttachedToWindow || !target.isShown || target.width <= 0 || target.height <= 0) return
-                target.getLocationInWindow(targetLoc)
-                getLocationInWindow(overlayLoc)
-                val left = targetLoc[0] - overlayLoc[0]
-                val top = targetLoc[1] - overlayLoc[1]
-                drawable.setBounds(left, top, left + target.width, top + target.height)
-                drawable.draw(canvas)
-            }
+        /** 若該按鍵先前於 ACTION_DOWN 被 PC 熱鍵消費，回傳 true 並移除紀錄 */
+        fun consumePendingPcKeyUp(keyCode: Int): Boolean {
+            return consumedPcKeyCodes.remove(keyCode)
         }
 
         /**
          * PC 模式：為指定 Window (Activity 或 ASDialog) 掛載共用焦點外框疊層。
-         * 重複呼叫會自動忽略。
+         * 使用 ViewOverlay 繪製，不新增子 View、不會撐大 WRAP_CONTENT 對話框尺寸。
          */
         fun attachPcFocusOutline(window: android.view.Window?) {
             if (!com.kota.Bahamut.PcModeDetector.isPcMode) return
@@ -854,23 +845,40 @@ open class ASNavigationController : Activity() {
             if (decor.getTag(R.id.pc_focus_prev_foreground) === PC_OVERLAY_ATTACHED) return
             decor.setTag(R.id.pc_focus_prev_foreground, PC_OVERLAY_ATTACHED)
 
-            val overlay = PcFocusOverlayView(decor.context)
-            decor.addView(
-                overlay,
-                ViewGroup.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT,
-                    ViewGroup.LayoutParams.MATCH_PARENT
-                )
-            )
+            val outline = androidx.core.content.ContextCompat
+                .getDrawable(decor.context, R.drawable.pc_focus_outline)
+                ?.mutate() ?: return
+            outline.setBounds(0, 0, 0, 0)
+            decor.overlay.add(outline)
+
+            var targetView: View? = null
+            val targetLoc = IntArray(2)
+            val decorLoc = IntArray(2)
+
+            fun updateBounds() {
+                val t = targetView
+                if (t == null || !t.isAttachedToWindow || !t.isShown || t.width <= 0 || t.height <= 0) {
+                    outline.setBounds(0, 0, 0, 0)
+                } else {
+                    t.getLocationInWindow(targetLoc)
+                    decor.getLocationInWindow(decorLoc)
+                    val left = targetLoc[0] - decorLoc[0]
+                    val top = targetLoc[1] - decorLoc[1]
+                    outline.setBounds(left, top, left + t.width, top + t.height)
+                }
+                decor.invalidate()
+            }
+
             // 若視窗開啟當下已有焦點元件，立即繪製外框
             val initialFocus = decor.findFocus()
             if (initialFocus != null &&
                 initialFocus !is android.widget.AbsListView &&
                 initialFocus !is androidx.recyclerview.widget.RecyclerView
             ) {
-                overlay.targetView = initialFocus
-                overlay.invalidate()
+                targetView = initialFocus
+                updateBounds()
             }
+
             val vto = decor.viewTreeObserver
             vto.addOnGlobalFocusChangeListener { oldFocus, newFocus ->
                 if (oldFocus != null && oldFocus.getTag(R.id.pc_focus_prev_foreground) === PC_FOCUS_MARK) {
@@ -878,14 +886,14 @@ open class ASNavigationController : Activity() {
                     oldFocus.setTag(R.id.pc_focus_prev_foreground, null)
                 }
                 val isList = newFocus is android.widget.AbsListView || newFocus is androidx.recyclerview.widget.RecyclerView
-                overlay.targetView = if (newFocus != null && !isList) newFocus else null
-                overlay.invalidate()
+                targetView = if (newFocus != null && !isList) newFocus else null
+                updateBounds()
             }
             vto.addOnGlobalLayoutListener {
-                if (overlay.targetView != null) overlay.invalidate()
+                if (targetView != null) updateBounds()
             }
             vto.addOnScrollChangedListener {
-                if (overlay.targetView != null) overlay.invalidate()
+                if (targetView != null) updateBounds()
             }
         }
 

@@ -49,6 +49,7 @@
 | **Telnet 協定與 ANSI 解析** | `.github/instructions/telnet.md`、`.github/instructions/telnet-model.md`、`.github/instructions/telnet-reference.md`、`.github/instructions/telnet-logic.md` | 修改連線管理、`TelnetFrame`、ANSI 色碼/按鍵解析或狀態處理時 |
 | **終端機文字顯示與編碼** | `.github/instructions/telnetUI-textView.md`、`.github/instructions/textEncoder.md`、`.github/instructions/dataPool.md` | 修改終端機字體渲染、Big5/UTF-8 編碼轉換或緩衝池時 |
 | **浮動工具列** | `.github/instructions/toolBarFloating.md` | 修改浮動工具列互動或排版時 |
+| **PC 模式與鍵盤熱鍵** | `.github/instructions/pc-mode-shortcuts.md` | 調整 PC 模式偵測、焦點外框、`F1`/`F2`/`Alt` 熱鍵或對話框鍵盤操作時 |
 | **Gradle 建置設定** | `build.gradle`、`app/build.gradle`、`settings.gradle` | 確認 Android SDK、Kotlin 版本、依賴套件或 R8 設定時 |
 
 ---

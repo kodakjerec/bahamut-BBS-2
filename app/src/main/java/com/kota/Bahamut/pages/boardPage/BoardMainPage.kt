@@ -832,7 +832,7 @@ open class BoardMainPage : TelnetListPage(),
         "Ctrl+Q" to "查詢作者",
         "S" to "主題串接",
         "~" to "串接文章暨關鍵字搜尋",
-        "Alt+M" to "開啟／關閉右側選單",
+        "F2" to "開啟／關閉右側選單",
         "Alt+B" to "書籤管理",
         "Alt+1 / Alt+2" to "右側選單：書籤／紀錄",
         "Alt+3 / Alt+4" to "搜尋文章／選擇編號",
@@ -845,13 +845,17 @@ open class BoardMainPage : TelnetListPage(),
             return super.onPcKeyDown(keyCode, event)
         }
 
+        // F2：開啟／關閉右側選單
+        if (!event.isAltPressed && !event.isCtrlPressed && !event.isShiftPressed &&
+            keyCode == android.view.KeyEvent.KEYCODE_F2
+        ) {
+            mMenuButtonListener.onClick(null)
+            return true
+        }
+
         // Alt 組合鍵：App 專屬右側選單與工具功能
         if (event.isAltPressed && !event.isCtrlPressed && !event.isShiftPressed) {
             return when (keyCode) {
-                android.view.KeyEvent.KEYCODE_M -> {
-                    mMenuButtonListener.onClick(null)
-                    true
-                }
                 android.view.KeyEvent.KEYCODE_B -> {
                     closeDrawer()
                     onBookmarkButtonClicked()

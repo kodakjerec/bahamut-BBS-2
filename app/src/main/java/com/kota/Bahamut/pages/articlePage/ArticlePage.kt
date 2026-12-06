@@ -539,7 +539,7 @@ class ArticlePage : TelnetPage() {
         "/ / ?" to "搜尋標題",
         "a / A" to "搜尋作者",
         "q / ← / Esc" to "返回看板列表",
-        "Alt+M" to "開啟文章選項選單",
+        "F2" to "開啟文章選項選單",
         "Alt+1" to "推文",
         "Alt+2" to "切換文字／Telnet 模式",
         "Alt+3" to "開啟／隱藏工具列",
@@ -556,13 +556,17 @@ class ArticlePage : TelnetPage() {
             return super.onPcKeyDown(keyCode, event)
         }
 
+        // F2：開啟文章選項選單
+        if (!event.isAltPressed && !event.isShiftPressed && event.repeatCount == 0 &&
+            keyCode == android.view.KeyEvent.KEYCODE_F2
+        ) {
+            onMenuClicked()
+            return true
+        }
+
         // Alt 組合鍵：App 專屬文章選項功能
         if (event.isAltPressed && !event.isShiftPressed && event.repeatCount == 0) {
             return when (keyCode) {
-                android.view.KeyEvent.KEYCODE_M -> {
-                    onMenuClicked()
-                    true
-                }
                 android.view.KeyEvent.KEYCODE_1,
                 android.view.KeyEvent.KEYCODE_NUMPAD_1 -> {
                     onPushArticleButtonClicked()

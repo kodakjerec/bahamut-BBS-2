@@ -238,9 +238,15 @@ open class ASDialog : Dialog, ASViewControllerDisappearListener {
             event: android.view.KeyEvent,
             onEscape: () -> Unit
         ): Boolean {
-            if (!com.kota.Bahamut.PcModeDetector.isPcMode ||
-                window == null ||
-                event.action != android.view.KeyEvent.ACTION_DOWN ||
+            if (!com.kota.Bahamut.PcModeDetector.isPcMode || window == null) {
+                return false
+            }
+            if (event.action == android.view.KeyEvent.ACTION_UP &&
+                ASNavigationController.consumePendingPcKeyUp(event.keyCode)
+            ) {
+                return true
+            }
+            if (event.action != android.view.KeyEvent.ACTION_DOWN ||
                 event.repeatCount != 0 ||
                 event.isCtrlPressed || event.isMetaPressed
             ) {
@@ -263,6 +269,7 @@ open class ASDialog : Dialog, ASViewControllerDisappearListener {
                 if (slotIndex >= 0) {
                     val target = collectDialogActionButtons(window).getOrNull(slotIndex)
                     if (target != null) {
+                        ASNavigationController.markPcKeyDownConsumed(event.keyCode)
                         target.performClick()
                         return true
                     }
@@ -271,6 +278,7 @@ open class ASDialog : Dialog, ASViewControllerDisappearListener {
             if (!event.isAltPressed && !event.isShiftPressed &&
                 event.keyCode == android.view.KeyEvent.KEYCODE_ESCAPE
             ) {
+                ASNavigationController.markPcKeyDownConsumed(event.keyCode)
                 onEscape()
                 return true
             }

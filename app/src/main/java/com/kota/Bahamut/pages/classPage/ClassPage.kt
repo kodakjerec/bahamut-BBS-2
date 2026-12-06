@@ -172,6 +172,7 @@ class ClassPage : TelnetListPage2(), View.OnClickListener, DialogSearchBoardList
         add("s / /" to "選取／搜尋看板")
         if (listName == "Favorite") {
             add("d" to "把看板移出我的最愛")
+            add("F2" to "開啟右上角選單")
         }
     }
 
@@ -264,6 +265,16 @@ class ClassPage : TelnetListPage2(), View.OnClickListener, DialogSearchBoardList
             // (s)(/) 選取看板 / 搜尋看板
             android.view.KeyEvent.KEYCODE_S,
             android.view.KeyEvent.KEYCODE_SLASH -> onSearchButtonClicked()
+
+            // (F2) 開啟右上角選單（僅限定「我的最愛」畫面有效）
+            android.view.KeyEvent.KEYCODE_F2 -> {
+                if (listName == "Favorite") {
+                    showFavoriteMenu()
+                    true
+                } else {
+                    false
+                }
+            }
 
             // (d) 把看板移出我的最愛（僅限定「我的最愛」畫面有效）
             android.view.KeyEvent.KEYCODE_D -> {
